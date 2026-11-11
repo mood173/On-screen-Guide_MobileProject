@@ -1,0 +1,48 @@
+{
+  "_comment": "계측 시험 CaptureOcrTest.map_check 입력. screens 는 lib/features/guidance_map/data/settings_guidance.dart 와 같아야 한다 (Dart 시험 settings_guidance_test.dart 가 확인). captures 의 selectors 는 그 캡처에 보이는 단계 선택자.",
+  "screens": [
+    {
+      "screenId": "settings.home",
+      "anchors": [
+        "모바일, Wi-Fi, 핫스팟",
+        "블루투스, 페어링",
+        "알림 기록, 대화",
+        "어두운 테마, 글꼴 크기, 터치",
+        "색상, 테마 아이콘, 앱 그리드",
+        "언어, 동작, 시간",
+        "앱 보안, 기기 잠금, 권한",
+        "로그인 및 자동 완성 추천",
+        "데이터 백업, 다른 기기에서 데이터 복사"
+      ]
+    },
+    {
+      "screenId": "settings.display",
+      "anchors": ["취침 시작 시 사용 설정됩니다.", "탐색 모드", "동작 탐색", "화면 보호기"]
+    },
+    {
+      "screenId": "settings.text_size",
+      "anchors": ["크기 옵션", "스타일 옵션", "텍스트를 확대 또는 축소", "텍스트 굵게 표시"]
+    },
+    {
+      "screenId": "settings.notifications",
+      "anchors": ["잠금 화면에 알림 표시", "알림을 읽을 수 있는 앱과 기기 제어", "알림 쿨다운", "플래시 알림"]
+    },
+    {
+      "screenId": "settings.battery",
+      "anchors": ["배터리 사용량", "절전 모드", "배터리 위젯", "배터리 잔량 비율"]
+    }
+  ],
+  "captures": [
+    { "file": "home_1.png", "screenId": "settings.home", "selectors": ["디스플레이 및 터치", "알림"] },
+    { "file": "home_2.png", "screenId": "settings.home", "selectors": ["디스플레이 및 터치", "배터리"] },
+    { "file": "home_3.png", "screenId": "settings.home", "selectors": ["배터리"] },
+    { "file": "display_1.png", "screenId": "settings.display", "selectors": ["디스플레이 크기 및 텍스트"] },
+    { "file": "display_2.png", "screenId": "settings.display", "selectors": ["디스플레이 크기 및 텍스트"] },
+    { "file": "font_1.png", "screenId": "settings.text_size", "selectors": ["글꼴 크기"] },
+    { "file": "font_2.png", "screenId": "settings.text_size", "selectors": ["글꼴 크기"] },
+    { "file": "notif_1.png", "screenId": "settings.notifications", "selectors": ["개별 앱의 알림 제어"] },
+    { "file": "notif_2.png", "screenId": "settings.notifications", "selectors": [] },
+    { "file": "battery_1.png", "screenId": "settings.battery", "selectors": ["절전 모드"] },
+    { "file": "battery_2.png", "screenId": "settings.battery", "selectors": ["절전 모드"] }
+  ]
+}

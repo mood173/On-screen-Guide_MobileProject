@@ -1,0 +1,221 @@
+[
+ {
+  "file": "home_1.png",
+  "want": "settings.home",
+  "screenId": "settings.home",
+  "totalMs": 1690,
+  "targets": [
+   {
+    "selector": "디스플레이 및 터치",
+    "label": "디스플레이 및 터치",
+    "match": "exact",
+    "box": [
+     203,
+     1875,
+     548,
+     1921
+    ]
+   },
+   {
+    "selector": "알림",
+    "label": "알림",
+    "match": "exact",
+    "box": [
+     224,
+     1266,
+     293,
+     1304
+    ]
+   }
+  ]
+ },
+ {
+  "file": "home_2.png",
+  "want": "settings.home",
+  "screenId": "settings.home",
+  "totalMs": 1055,
+  "targets": [
+   {
+    "selector": "디스플레이 및 터치",
+    "label": "디스플레이 및 터치",
+    "match": "exact",
+    "box": [
+     209,
+     894,
+     547,
+     939
+    ]
+   },
+   {
+    "selector": "배터리",
+    "label": "배터리",
+    "match": "exact",
+    "box": [
+     224,
+     1545,
+     330,
+     1589
+    ]
+   }
+  ]
+ },
+ {
+  "file": "home_3.png",
+  "want": "settings.home",
+  "screenId": "settings.home",
+  "totalMs": 1248,
+  "targets": [
+   {
+    "selector": "배터리",
+    "label": "배터리",
+    "match": "exact",
+    "box": [
+     224,
+     550,
+     332,
+     591
+    ]
+   }
+  ]
+ },
+ {
+  "file": "display_1.png",
+  "want": "settings.display",
+  "screenId": "settings.display",
+  "totalMs": 791,
+  "targets": [
+   {
+    "selector": "디스플레이 크기 및 텍스트",
+    "label": "디스플레이 크기 및 텍스트",
+    "match": "exact",
+    "box": [
+     67,
+     1516,
+     541,
+     1560
+    ]
+   }
+  ]
+ },
+ {
+  "file": "display_2.png",
+  "want": "settings.display",
+  "screenId": "settings.display",
+  "totalMs": 879,
+  "targets": [
+   {
+    "selector": "디스플레이 크기 및 텍스트",
+    "label": "디스플레이 크기 및 텍스트",
+    "match": "exact",
+    "box": [
+     65,
+     489,
+     539,
+     536
+    ]
+   }
+  ]
+ },
+ {
+  "file": "font_1.png",
+  "want": "settings.text_size",
+  "screenId": "settings.text_size",
+  "totalMs": 974,
+  "targets": [
+   {
+    "selector": "글꼴 크기",
+    "label": "글꼴 크기",
+    "match": "exact",
+    "box": [
+     86,
+     1377,
+     244,
+     1416
+    ]
+   }
+  ]
+ },
+ {
+  "file": "font_2.png",
+  "want": "settings.text_size",
+  "screenId": "settings.text_size",
+  "totalMs": 911,
+  "targets": [
+   {
+    "selector": "글꼴 크기",
+    "label": "글꼴 크기",
+    "match": "exact",
+    "box": [
+     86,
+     705,
+     244,
+     744
+    ]
+   }
+  ]
+ },
+ {
+  "file": "notif_1.png",
+  "want": "settings.notifications",
+  "screenId": "settings.notifications",
+  "totalMs": 955,
+  "targets": [
+   {
+    "selector": "개별 앱의 알림 제어",
+    "label": "개별 앱의 알림 제어",
+    "match": "exact",
+    "box": [
+     86,
+     479,
+     378,
+     514
+    ]
+   }
+  ]
+ },
+ {
+  "file": "notif_2.png",
+  "want": "settings.notifications",
+  "screenId": "settings.notifications",
+  "totalMs": 833,
+  "targets": []
+ },
+ {
+  "file": "battery_1.png",
+  "want": "settings.battery",
+  "screenId": "settings.battery",
+  "totalMs": 733,
+  "targets": [
+   {
+    "selector": "절전 모드",
+    "label": "절전 모드",
+    "match": "exact",
+    "box": [
+     67,
+     953,
+     246,
+     1004
+    ]
+   }
+  ]
+ },
+ {
+  "file": "battery_2.png",
+  "want": "settings.battery",
+  "screenId": "settings.battery",
+  "totalMs": 686,
+  "targets": [
+   {
+    "selector": "절전 모드",
+    "label": "절전 모드",
+    "match": "exact",
+    "box": [
+     67,
+     953,
+     246,
+     1004
+    ]
+   }
+  ]
+ }
+]
