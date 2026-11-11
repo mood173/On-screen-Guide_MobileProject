@@ -68,14 +68,20 @@ fun identifyScreen(elements: List<UiElement>, maps: List<GuidanceMap>): Guidance
     return if (tie) null else best
 }
 
+// R3 한 글자 차이(fuzzy)를 허용하는 선택자의 최소 길이 (norm 뒤 글자 수).
+// 짧은 글자는 다른 줄이 우연히 한 글자 차이가 되기 쉽다: 설정 앱에서 선택자 "앱 알림"이 화면에 없을 때
+// 제목 "← 알림"이 fuzzy로 잡혔다 (ai_log 2026-11-12). 3자 이하는 정확 일치만 인정한다.
+const val FUZZY_MIN_LENGTH = 4
+
 // R3: 정확히 같은 요소가 하나일 때만 exact. 둘 이상이면 null.
-// 정확 일치가 없으면 길이가 같고 한 글자만 다른 요소가 하나일 때만 fuzzy (선택자 2자 이상). 그 밖은 null.
+// 정확 일치가 없으면 선택자가 FUZZY_MIN_LENGTH자 이상이고, 길이가 같고 한 글자만 다른 요소가 하나일 때만 fuzzy.
+// 그 밖은 null.
 fun findTarget(elements: List<UiElement>, selector: String): TargetMatch? {
     val s = norm(selector)
     val exact = elements.filter { norm(it.label) == s }
     if (exact.size == 1) return TargetMatch(exact[0], MatchKind.EXACT)
     if (exact.size > 1) return null
-    if (s.length < 2) return null
+    if (s.length < FUZZY_MIN_LENGTH) return null
     val near = elements.filter { val l = norm(it.label)
         l.length == s.length && l.zip(s).count { (a, b) -> a != b } == 1 }
     return near.singleOrNull()?.let { TargetMatch(it, MatchKind.FUZZY) }

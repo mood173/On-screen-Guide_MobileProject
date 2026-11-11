@@ -105,6 +105,11 @@ class FakeAnalyzer implements ScreenAnalyzer {
     return tie ? null : best;
   }
 
+  /// 한 글자 차이(fuzzy)를 허용하는 선택자의 최소 길이 (norm 뒤 글자 수).
+  /// Kotlin GuideLogic.kt 의 FUZZY_MIN_LENGTH 와 같은 값이다. 3자 이하는 정확 일치만 인정한다
+  /// (설정 앱에서 "앱 알림"이 없을 때 제목 "← 알림"이 fuzzy로 잡힌 일, ai_log 2026-11-12).
+  static const fuzzyMinLength = 4;
+
   @visibleForTesting
   static TargetMatch? findTarget(List<UiElement> elements, String selector) {
     final s = _norm(selector);
@@ -114,7 +119,7 @@ class FakeAnalyzer implements ScreenAnalyzer {
       return TargetMatch(label: e.label, box: e.box, match: MatchKind.exact);
     }
     if (exact.length > 1) return null; // 같은 글자가 둘 이상이면 고르지 않는다
-    if (s.length < 2) return null;
+    if (s.length < fuzzyMinLength) return null; // 짧은 선택자는 정확 일치만
     final near = elements.where((e) {
       final l = _norm(e.label);
       if (l.length != s.length) return false;
