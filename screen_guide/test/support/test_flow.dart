@@ -11,6 +11,7 @@ import 'package:screen_guide/features/capture/domain/image_input.dart';
 import 'package:screen_guide/features/guidance_map/data/demo_guidance.dart';
 import 'package:screen_guide/features/guidance_map/data/fake_map_updater.dart';
 import 'package:screen_guide/features/guidance_map/domain/guidance.dart';
+import 'package:screen_guide/features/guidance_map/domain/map_updater.dart';
 import 'package:screen_guide/features/history/data/in_memory_history_repository.dart';
 import 'package:screen_guide/features/history/domain/history.dart';
 import 'package:screen_guide/features/share/data/fake_sharer.dart';
@@ -27,6 +28,7 @@ GuideFlow testFlow({
   CameraInput? camera,
   InputCleanup? cleanup,
   Sharer? sharer,
+  MapUpdater? mapUpdater,
   Duration slowAfter = const Duration(seconds: 3),
   DateTime Function()? now,
 }) => GuideFlow(
@@ -38,7 +40,7 @@ GuideFlow testFlow({
   cameraInput: camera ?? FakeCameraInput(files: files),
   inputCleanup: cleanup ?? FakeInputCleanup(files: files),
   sharer: sharer ?? FakeSharer(),
-  mapUpdater: FakeMapUpdater(),
+  mapUpdater: mapUpdater ?? FakeMapUpdater(),
   slowAfter: slowAfter,
   now: now ?? () => DateTime(2026, 11, 20, 10),
 );

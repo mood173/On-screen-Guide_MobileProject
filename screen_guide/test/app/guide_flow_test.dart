@@ -1110,12 +1110,7 @@ void main() {
     });
   });
 
-  test('준비 단계: start()가 남은 복사본 청소를 부른다', () async {
-    final cleanup = _RecordingCleanup();
-    testFlow(cleanup: cleanup).start();
-    await Future<void>.delayed(Duration.zero);
-    expect(cleanup.cleared, 1);
-  });
+  // 준비 단계(앱 시작)의 청소·맵 갱신 시험은 call_timing_test.dart (협업규격 3.4 호출 시점 표)
 
   test('관문: 홈 탭은 화면 이동 ID, 결과 화면에서는 저장·공유를 열지 않는다', () async {
     final f = _flow();

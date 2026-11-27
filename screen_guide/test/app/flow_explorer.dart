@@ -1,6 +1,7 @@
 // 흐름 전수 탐색 도구 — 시험 파일들이 같이 쓴다 (파일 이름에 _test가 없어 혼자 돌지 않는다).
 // 쓰는 곳: share_paths_test.dart(4.2 5번 "확인 화면 없이 공유되는 길 0개"),
-//          copy_paths_test.dart(4.2 7번 "홈으로 돌아온 뒤 복사본 0개").
+//          copy_paths_test.dart(4.2 7번 "홈으로 돌아온 뒤 복사본 0개"),
+//          call_timing_test.dart(4.2 7번 호출 시점 표 — "저장은 마무리에서만").
 //
 // 방법: 홈에서 시작해 흐름이 갈 수 있는 상태를 **모두** 찾아간다 (너비 우선 탐색).
 // - 상태 = 화면 + 흐름의 몇 가지 값 (아래 key). 같은 상태는 한 번만 펼친다 → 끝이 있다.
@@ -18,6 +19,7 @@ import 'package:screen_guide/features/capture/data/sample_images.dart';
 import 'package:screen_guide/features/capture/domain/image_input.dart';
 import 'package:screen_guide/features/guidance_map/domain/guidance.dart';
 import 'package:screen_guide/features/history/data/in_memory_history_repository.dart';
+import 'package:screen_guide/features/history/domain/history.dart';
 import 'package:screen_guide/features/share/data/fake_sharer.dart';
 import 'package:screen_guide/shared/contracts/action_id.dart';
 import 'package:screen_guide/shared/contracts/error_code.dart';
@@ -63,13 +65,38 @@ class CopyLedger implements ImageFiles {
   Future<void> clearLeftovers() async => live.clear();
 }
 
+/// 저장이 불린 횟수를 세는 기록 저장소.
+/// 기록 **수**로 세면 같은 id를 다시 저장(덮어쓰기)할 때 수가 그대로라 못 본다 — 시험 시계가 멈춰 있어
+/// id(저장 시각)가 늘 같기 때문이다. 실제 앱에서는 시계가 흘러 같은 안내가 두 개 기록된다 (11/27 점검에서 발견).
+class CountingHistory extends InMemoryHistoryRepository {
+  var saves = 0;
+  @override
+  Future<void> save(HistoryEntry entry) {
+    saves++;
+    return super.save(entry);
+  }
+}
+
 /// 되살린 흐름 하나와 거기 끼운 가짜들 (시험이 들여다본다)
 class Run {
-  Run(this.flow, this.sharer, this.history, this.copies);
+  Run(
+    this.flow,
+    this.sharer,
+    this.history,
+    this.copies, {
+    required this.savesAtLastHome,
+  });
   final GuideFlow flow;
   final FakeSharer sharer;
-  final InMemoryHistoryRepository history;
+  final CountingHistory history;
   final CopyLedger copies;
+
+  /// 마지막으로 홈(H)에 있었을 때까지 저장이 불린 횟수.
+  /// `history.saves`에서 이것을 빼면 "이번 안내(홈을 떠난 뒤)"에 저장한 횟수다.
+  final int savesAtLastHome;
+
+  /// 이번 안내에서 저장이 불린 횟수 (홈을 떠난 뒤부터)
+  int get savesThisSession => history.saves - savesAtLastHome;
 }
 
 /// 버튼 한 번을 누른 결과
@@ -81,6 +108,8 @@ class Step {
     required this.screenBefore,
     required this.pickedBefore,
     required this.releasedBefore,
+    required this.savesBefore,
+    required this.savesThisSessionBefore,
   });
 
   /// 홈에서 이 버튼까지 누른 순서 (마지막이 방금 누른 버튼)
@@ -103,6 +132,15 @@ class Step {
 
   /// 누르기 직전까지 지운 수 → `run.copies.released`에서 그 뒤가 "이 한 번"에 지운 것
   final int releasedBefore;
+
+  /// 누르기 직전까지 저장이 불린 횟수
+  final int savesBefore;
+
+  /// 이 한 번에 저장이 불린 횟수 (덮어쓰기도 센다)
+  int get savesNow => run.history.saves - savesBefore;
+
+  /// 누르기 직전까지 이번 안내(홈을 떠난 뒤)에서 저장이 불린 횟수
+  final int savesThisSessionBefore;
 
   /// 이 한 번에 지운 복사본들
   List<String> get releasedNow => run.copies.released.sublist(releasedBefore);
@@ -131,7 +169,7 @@ Future<ExploreReport> explore({
   Future<Run> replay(List<Press> path) async {
     final copies = CopyLedger();
     final sharer = FakeSharer();
-    final history = InMemoryHistoryRepository();
+    final history = CountingHistory();
     final f = testFlow(
       files: copies,
       sharer: sharer,
@@ -145,10 +183,12 @@ Future<ExploreReport> explore({
       camera: FakeCameraInput(files: copies, status: cameraStatus),
       analyzer: FakeAnalyzer(delay: Duration.zero, failWith: analyzeFails),
     );
+    var savesAtLastHome = 0;
     for (final (id, arg) in path) {
       await f.dispatch(id, arg);
+      if (f.screen == ScreenId.h) savesAtLastHome = history.saves;
     }
-    return Run(f, sharer, history, copies);
+    return Run(f, sharer, history, copies, savesAtLastHome: savesAtLastHome);
   }
 
   /// 지금 상태에서 눌러 볼 버튼들 (인자가 있는 버튼은 고를 수 있는 값마다)
@@ -168,6 +208,11 @@ Future<ExploreReport> explore({
   /// 같은 상태를 두 번 펼치지 않기 위한 열쇠: 화면 + 공유·기록·안내에 영향을 주는 값 + 저장된 기록 수.
   /// 저장된 기록 수가 없으면 "저장 → 홈"이 처음 홈과 같은 상태로 보여 기록에서 공유하는 길을 못 찾는다
   /// (5번 점검 실험에서 발견: 기록 화면에 보내기 구멍을 내도 시험이 통과했다).
+  /// 이번 안내에서 저장한 수도 넣는다. 없으면 "지난 안내에서 저장 → 새 안내로 DONE(저장 열림)"과
+  /// "이번 안내에서 저장 → 공유 → 뒤로 → DONE(저장 잠김)"이 같은 상태로 보여 먼저 온 쪽만 펼친다
+  /// (7-3 점검에서 발견: 기본 조건 344 → 369개, 공유 시험이 보낸 길 11 → 16번).
+  /// 0·1·"2 이상"으로만 나눈다: 저장 잠금이 고장 나면 수가 끝없이 늘어 탐색이 끝나지 않으므로
+  /// (2 이상이면 이미 규칙 위반이라 더 나눌 필요가 없다).
   Future<String> key(Run r) async {
     final f = r.flow;
     return [
@@ -185,6 +230,7 @@ Future<ExploreReport> explore({
       f.openedEntry?.id,
       f.historyItems.length,
       f.deniedInput?.name,
+      r.savesThisSession.clamp(0, 2),
     ].join('|');
   }
 
@@ -206,6 +252,8 @@ Future<ExploreReport> explore({
       final screenBefore = g.flow.screen;
       final pickedBefore = g.flow.picked?.path;
       final releasedBefore = g.copies.released.length;
+      final savesBefore = g.history.saves;
+      final savesThisSessionBefore = g.savesThisSession;
       await g.flow.dispatch(press.$1, press.$2);
       final next = [...path, press];
       onStep(
@@ -216,6 +264,8 @@ Future<ExploreReport> explore({
           screenBefore: screenBefore,
           pickedBefore: pickedBefore,
           releasedBefore: releasedBefore,
+          savesBefore: savesBefore,
+          savesThisSessionBefore: savesThisSessionBefore,
         ),
       );
       if (!seen.contains(await key(g))) queue.add(next);
