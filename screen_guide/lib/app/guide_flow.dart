@@ -339,6 +339,7 @@ class GuideFlow extends ChangeNotifier {
     input = InputKind.gallery;
     _capturing = true;
     try {
+      await _releaseIfRecovering();
       final access = await _gallery.requestAccess();
       if (access != PickStatus.ok) {
         return _onPickFailed(access, InputKind.gallery);
@@ -413,9 +414,12 @@ class GuideFlow extends ChangeNotifier {
 
   /// 기기 기본 카메라로 한 장 찍는다 (13장 X2: 앱 안 카메라 화면 없음).
   /// 앞 사진은 **새 사진을 받은 뒤에** 지운다. 취소하면 앞 사진이 그대로 남아 지금 화면(CR 등)을 계속 그릴 수 있다.
+  /// 단, 복구 단계(E·DENY)에서는 누르는 순간 지운다 ([_releaseIfRecovering]). 잠금을 켠 **뒤에** 불러야
+  /// 기다리는 사이 연타가 들어오지 않는다.
   Future<void> _takePhoto() async {
     _capturing = true;
     try {
+      await _releaseIfRecovering();
       final img = await _camera.takePhoto();
       if (!img.ok) return _onPickFailed(img.status, InputKind.camera);
       await _releasePicked();
@@ -434,6 +438,7 @@ class GuideFlow extends ChangeNotifier {
       input == InputKind.camera ? camera : gallery;
 
   /// 다시 고르기: 카메라 세션이면 바로 다시 찍고, 갤러리면 지금 이미지의 복사본을 지우고 목록으로.
+  /// 카메라 세션의 복구 단계(E)에서는 [_takePhoto]가 잠금을 켠 뒤 먼저 지운다.
   Future<void> _retake() async {
     if (input == InputKind.camera) return _takePhoto();
     await _releasePicked();
@@ -451,6 +456,14 @@ class GuideFlow extends ChangeNotifier {
     final p = picked;
     picked = null;
     if (p != null) await _cleanup.release(p);
+  }
+
+  /// 오류 뒤 떠남: 복구 단계(E·DENY)에서 다시 고르는 **순간** 앞 복사본을 지운다
+  /// (시스템설계 10-1 "복구 단계에서 다시 고르거나 홈으로 가는 순간 지운다", 협업규격 3.4).
+  /// E·DENY는 사진을 그리지 않고 그 사진을 다시 쓰는 버튼도 없어서, 카메라를 취소해도 잃는 것이 없다.
+  /// 복구가 아닌 곳(CR의 다시 찍기 등)은 그대로 — 취소하면 앞 사진을 계속 그려야 한다 ([_takePhoto]).
+  Future<void> _releaseIfRecovering() async {
+    if (screen.stage == Stage.recover) await _releasePicked();
   }
 
   // ───────────── 분석 ─────────────
@@ -893,4 +906,3 @@ class GuideFlow extends ChangeNotifier {
     super.dispose();
   }
 }
-

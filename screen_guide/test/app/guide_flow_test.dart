@@ -118,10 +118,42 @@ class _SlowCamera implements CameraInput {
   }
 }
 
-/// 갤러리 "사용"이 시간이 걸리는 가짜. 호출 수를 센다.
+/// 권한 확인이 불리는 순간을 알려 주는 가짜 갤러리 (순서 확인용)
+class _WatchGallery extends FakeGalleryInput {
+  _WatchGallery(ImageFiles files, {required this.onAccess})
+    : super(files: files, loadThumbnail: noThumbnail);
+  final void Function() onAccess;
+  @override
+  Future<PickStatus> requestAccess() {
+    onAccess();
+    return super.requestAccess();
+  }
+}
+
+/// 촬영이 불리는 순간을 알려 주는 가짜 카메라 (순서 확인용)
+class _WatchCamera extends FakeCameraInput {
+  _WatchCamera(ImageFiles files, {required this.onTake, super.status})
+    : super(files: files);
+  final void Function() onTake;
+  @override
+  Future<PickedImage> takePhoto() {
+    onTake();
+    return super.takePhoto();
+  }
+}
+
+/// 갤러리 "사용"·권한 확인이 시간이 걸리는 가짜. 호출 수를 센다.
 class _SlowGallery extends FakeGalleryInput {
   _SlowGallery() : super(loadThumbnail: noThumbnail);
   var useCalls = 0;
+  var accessCalls = 0;
+  @override
+  Future<PickStatus> requestAccess() async {
+    accessCalls++;
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    return super.requestAccess();
+  }
+
   @override
   Future<PickedImage> use(String id) async {
     useCalls++;
@@ -1012,6 +1044,19 @@ void main() {
       expect(f.screen, ScreenId.gr);
     });
 
+    test('홈에서 갤러리 버튼을 두 번 → 권한 확인은 한 번만 (누르자마자 잠금)', () async {
+      final gallery = _SlowGallery();
+      final f = testFlow(gallery: gallery);
+
+      final first = f.dispatch(ActionId.captureGallery);
+      expect(f.capturing, isTrue, reason: '기다리기 전에 잠가야 연타가 들어오지 않는다');
+      final second = f.dispatch(ActionId.captureGallery); // 연타
+      await Future.wait([first, second]);
+
+      expect(gallery.accessCalls, 1);
+      expect(f.screen, ScreenId.g);
+    });
+
     test('실패로 끝나도 잠금이 풀린다', () async {
       final f = testFlow(
         camera: FakeCameraInput(status: PickStatus.permissionDenied),
@@ -1120,6 +1165,107 @@ void main() {
     expect(f.allows(ActionId.overlayRescan), isFalse);
     await f.dispatch(ActionId.captureRetake);
     expect(f.screen, ScreenId.g);
+  });
+
+  // 협업규격 3.4 호출 시점 "오류 뒤 떠남", 시스템설계 10-1 "복구 단계에서 다시 고르는 순간 지운다" (4.2 7번)
+  group('오류 뒤 떠남: 복구 단계에서 다시 고르는 순간 앞 복사본을 지운다', () {
+    /// 갤러리로 한 장 고르고 분석이 실패해 E에 선 흐름. 카메라는 [camera]를 쓴다.
+    Future<GuideFlow> atError(
+      _RecordingFiles files,
+      FakeCameraInput camera, {
+      GalleryInput? gallery,
+    }) async {
+      final f = testFlow(
+        files: files,
+        camera: camera,
+        gallery: gallery,
+        analyzer: FakeAnalyzer(
+          delay: Duration.zero,
+          failWith: ErrorCode.analysisFailed,
+        ),
+      );
+      await _pickSample(f, SampleImage.settings);
+      await f.dispatch(ActionId.analyzeRun);
+      expect(f.screen, ScreenId.e);
+      expect(f.picked, isNotNull, reason: 'E에 섰을 때는 아직 복사본이 있다');
+      return f;
+    }
+
+    // "누르는 순간 지운다"(10-1)를 확인하려고, 입력 포트가 불리는 그때 지운 목록을 찍어 둔다.
+    // 화면 알림(notifyListeners)은 dispatch가 다 끝난 뒤 한 번이라 순서를 볼 수 없다.
+
+    test('E → 갤러리 → 목록(G): 권한 확인을 부르기 전에 지운다', () async {
+      final files = _RecordingFiles();
+      final seenAtAccess = <List<String>>[];
+      final gallery = _WatchGallery(
+        files,
+        onAccess: () => seenAtAccess.add([...files.released]),
+      );
+      final f = await atError(
+        files,
+        FakeCameraInput(files: files),
+        gallery: gallery,
+      );
+      final first = f.picked!.path;
+
+      await f.dispatch(ActionId.captureGallery);
+      expect(f.screen, ScreenId.g);
+      expect(seenAtAccess.last, [first], reason: '갤러리를 여는 순간 이미 지워져 있다');
+      expect(files.released, [first]);
+      expect(f.picked, isNull);
+    });
+
+    test('E → 카메라 → 권한 거부(DENY) → 갤러리: 카메라를 부르기 전에 지우고, 두 번 지우지 않는다', () async {
+      final files = _RecordingFiles();
+      final seenAtTake = <List<String>>[];
+      final f = await atError(
+        files,
+        _WatchCamera(
+          files,
+          status: PickStatus.permissionDenied,
+          onTake: () => seenAtTake.add([...files.released]),
+        ),
+      );
+      final first = f.picked!.path;
+
+      await f.dispatch(ActionId.captureCamera);
+      expect(f.screen, ScreenId.deny);
+      expect(seenAtTake.single, [first], reason: '카메라를 여는 순간 이미 지워져 있다');
+      expect(files.released, [first]);
+
+      await f.dispatch(ActionId.captureGallery); // DENY의 "갤러리에서 선택"
+      expect(f.screen, ScreenId.g);
+      expect(files.released, [first], reason: '이미 지운 것을 또 지우지 않는다');
+    });
+
+    test('E → 카메라 → 취소: E에 그대로, 복사본은 지운다 (E는 사진을 그리지 않는다)', () async {
+      final files = _RecordingFiles();
+      final f = await atError(
+        files,
+        FakeCameraInput(files: files, status: PickStatus.cancelled),
+      );
+      final first = f.picked!.path;
+
+      await f.dispatch(ActionId.captureCamera);
+      expect(f.screen, ScreenId.e);
+      expect(files.released, [first]);
+      expect(f.picked, isNull);
+    });
+
+    test('복구가 아닌 곳은 그대로: CR에서 다시 찍기 → 취소하면 앞 사진이 남는다', () async {
+      final files = _RecordingFiles();
+      final camera = FakeCameraInput(files: files);
+      final f = testFlow(files: files, camera: camera);
+      await f.dispatch(ActionId.captureCamera); // → CP
+      await f.dispatch(ActionId.captureCamera); // → CR
+      final first = f.picked!.path;
+
+      camera.status = PickStatus.cancelled;
+      await f.dispatch(ActionId.captureRetake);
+      expect(f.screen, ScreenId.cr);
+      expect(f.picked!.path, first, reason: 'CR은 앞 사진을 계속 그린다');
+      expect(files.released, isEmpty);
+    });
   });
 }
 
