@@ -33,7 +33,7 @@ flutter run --dart-define=FAKE_ANALYZER=false   # 실제 Kotlin 분석기 (ML Ki
 
 ```powershell
 flutter analyze
-flutter test                                        # Dart: 계약·예시 파일·포트 공용 시험·의존 규칙·흐름·단계 설정표·화면·좌표 변환·공유 글·공유 길 전수 (249건)
+flutter test                                        # Dart: 계약·예시 파일·포트 공용 시험·의존 규칙·흐름·단계 설정표·화면·좌표 변환·공유 글·공유 길 전수·복사본 전수·호출 시점 표 (290건)
 cd android; .\gradlew.bat :app:testDebugUnitTest    # Kotlin: GuideLogicTest (28건)
 ```
 
@@ -102,7 +102,10 @@ assets/samples/              체험용 샘플 이미지
 contract_fixtures/analyze/   채널 요청·응답 예시 JSON (Flutter·Kotlin 공용 시험)
 test/ports/                  포트 공용 시험(공동) — 진짜 구현도 같은 시험을 통과해야 bootstrap에서 교체
 test/architecture/           폴더 의존 규칙 검사 (import)
-test/app/share_paths_test.dart  확인 화면 없이 공유되는 길 0개 (갈 수 있는 상태 전수 탐색)
+test/app/flow_explorer.dart  전수 탐색 도구 (홈에서 갈 수 있는 상태를 모두 찾아가며 버튼을 다 누름)
+test/app/share_paths_test.dart  확인 화면 없이 공유되는 길 0개 (전수)
+test/app/copy_paths_test.dart   홈으로 돌아온 뒤 복사본 0개, 언제나 1개 이하 (전수)
+test/app/call_timing_test.dart  협업규격 3.4 호출 시점 표 다섯 줄
 test/support/test_flow.dart  시험용 흐름 조립 (가짜 구현 묶음)
 android/app/src/main/kotlin/com/screenguide/screen_guide/   ← 강민준
   logic/GuideLogic.kt        화면 식별·대상 찾기·개인정보 정규식 (Android 의존 없음)
@@ -125,7 +128,7 @@ android/app/src/main/kotlin/com/screenguide/screen_guide/   ← 강민준
 |---|---|
 | 강민준 (분석·AI) | Kotlin 채널을 계약 형식으로 (`requestId`·`imagePath`·`guidance`·`target`, 응답 JSON, 오류는 본문·대문자), 맵은 요청으로 받기(`SAMPLE_MAPS` 삭제), 로그에서 인식 글자·가린 값 제거, 분석 규칙 A·B·C, 개인정보 유형 9개, 정규식 `` 결함, 실제 앱 기능 맵 내용. **JUnit은 `contract_fixtures/analyze/`를 읽어 시험** — 화면 ID가 `demo.settings`·`demo.chat`, 앵커가 바뀌었다. 지금 `FAKE_ANALYZER=false`로 돌리면 `NO_PATH`가 난다 |
 | 최정혁 (데이터·입출력) | **완료(PR #3)**: `CameraInput`(`PickerCameraInput`, image_picker)·`InputCleanup`(`FileInputCleanup`, app_settings)·`GalleryInput`(`MediaGalleryInput`, photo_manager — `FAKE_ANALYZER=false`일 때만)·기능 맵 스키마 v1과 `AssetGuidanceRepository`(앱에 든 JSON, 지금은 체험용 맵과 같은 내용), bootstrap 교체. **완료(PR 이번)**: `HistoryRepository`(`SqliteHistoryRepository`, sqflite)·`Sharer`(`SharePlusSharer`, share_plus). **남은 것**: 실제 앱 맵 탑재(내용은 강민준), (선택) MapUpdater Firebase, CI. 진짜 구현은 `test/ports/`의 공용 시험을 통과한 뒤 bootstrap의 자기 줄만 바꾼다. 설계: `docs/cijghk/데이터_입출력_설계.md` |
-| 지형주 (화면·흐름) | **완료**: 단계 설정표, 카메라 화면(CP·CR·CA·RC)·권한 안내(DENY) (PR #4), 좌표 변환 함수 `mapBox` (PR #6), 버튼 등록부, 기록·설정 화면, 공유 전 확인(P)·공유(SHARE), 공유 텍스트 함수 (PR #8). **남은 것**: 호출 시점(홈으로 오면 복사본 0개), 다른 화면 단계의 글 안내 카드·단계 맞추기, 복구 표, 진행 표시 5칸, (미룸) GuideSession |
+| 지형주 (화면·흐름) | **완료**: 단계 설정표, 카메라 화면(CP·CR·CA·RC)·권한 안내(DENY) (PR #4), 좌표 변환 함수 `mapBox` (PR #6), 버튼 등록부, 기록·설정 화면, 공유 전 확인(P)·공유(SHARE), 공유 텍스트 함수 (PR #8), 호출 시점(오류 뒤 떠날 때 복사본 삭제, 복사본·호출 시점 전수 시험 — `feat/guide-steps`). **남은 것**: 다른 화면 단계의 글 안내 카드·단계 맞추기, 복구 표, 진행 표시 5칸, (미룸) GuideSession |
 | 공통 | release 빌드 시 ML Kit가 코드 축소(R8)로 깨져 시작 즉시 종료됨 → proguard keep 규칙 필요. 11/13 팀 확인: `ShareOutcome` 세 값, `packageName` 빈 문자열, 의존 규칙 예외(화면 → `app/guide_flow.dart`) |
 
 일정 조정안(일정_현실검토 3-1 "일 옮기기")은 적용되지 않았다: 좌표 변환·공유 텍스트 함수는 협업규격 4.2대로 지형주가 만들었다.
