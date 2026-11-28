@@ -166,6 +166,15 @@ class GuideFlow extends ChangeNotifier {
   int get totalSteps => action?.steps.length ?? 0;
   GuideStep? get currentStep => action?.steps[step];
 
+  /// 지금 단계가 **지금 사진과 다른 화면**의 단계인가 (검토 결론 4-2·4-3 "화면 필요", 협업규격 3.4).
+  /// 그렇다면 사진에서 찾지 않고 글 안내 카드로 보여 준다 — 오류가 아니다.
+  /// 따로 저장하지 않고 단계의 화면 ID와 사진의 분석 결과 화면 ID로 그때그때 계산한다 (지울 값이 없다).
+  bool get stepOnOtherScreen {
+    final s = currentStep;
+    final shown = result?.screenId;
+    return s != null && shown != null && s.screenId != shown;
+  }
+
   // ───────────── 준비 단계 (앱 시작) ─────────────
 
   /// 앱 시작 때 한 번. 남은 복사본 청소와 맵 갱신 확인을 시작하고 결과를 기다리지 않는다 (협업규격_최종 3.4).
@@ -528,10 +537,21 @@ class GuideFlow extends ChangeNotifier {
   }
 
   /// 현재 단계의 selector로 대상을 찾는다. 찾으면 D(step) 화면, 못 찾으면 E(NO_TARGET).
+  /// 단계가 지금 사진과 다른 화면이면 찾지 않고 D(step)에서 글 안내 카드로 (6-2, 검토 결론 4-2 2번 표).
   Future<void> _locate() async {
     final s = currentStep;
     if (s == null) return;
     _go(_stepScreen(step), FlowState.guiding);
+    if (stepOnOtherScreen) {
+      // 찾는 중에 "뒤로"로 이 카드에 오면 앞 단계의 분석이 아직 기다리는 중이다.
+      // 요청 번호를 버려야 늦게 온 응답이 카드를 덮지 않는다 (계약 v1 결정 3, _onExit(analyze)와 같은 방식).
+      _pendingId = null;
+      _slowTimer?.cancel();
+      slow = false;
+      target = null;
+      locating = false;
+      return;
+    }
     target = null;
     locating = true;
     notifyListeners();
@@ -542,8 +562,10 @@ class GuideFlow extends ChangeNotifier {
         selector: s.selector,
       ),
     );
-    locating = false;
+    // 버려진 요청(null)이면 아무것도 건드리지 않는다: 그 사이 새 요청이 찾는 중일 수 있다.
+    // 요청을 버린 곳(뒤로·카드·홈·예외 처리)이 찾는 중 표시를 스스로 끈다.
     if (r == null) return;
+    locating = false;
     if (!r.ok) return _fail(r.errorCode ?? ErrorCode.analysisFailed);
     if (r.target == null) return _fail(ErrorCode.noTarget);
     target = r.target;

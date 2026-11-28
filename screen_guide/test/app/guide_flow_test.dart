@@ -23,6 +23,7 @@ import 'package:screen_guide/shared/contracts/screen_id.dart';
 import 'package:screen_guide/shared/share_text.dart';
 
 import '../support/test_flow.dart';
+import 'two_screen_guidance.dart';
 
 GuideFlow _flow([ScreenAnalyzer? a]) => testFlow(analyzer: a);
 
@@ -1162,6 +1163,142 @@ void main() {
     expect(f.screen, ScreenId.g);
   });
 
+  // 4.2 6번 6-2: 다른 화면의 단계는 오류가 아니라 글 안내 카드 (검토 결론 4-2 2번 표, 협업규격 3.4)
+  group('다른 화면의 단계', () {
+    /// 설정 사진으로 두 화면 기능을 시작해 1단계에 선 흐름과, 분석 요청 기록
+    Future<(GuideFlow, _CountingAnalyzer)> atStep1() async {
+      final analyzer = _CountingAnalyzer();
+      final f = testFlow(
+        analyzer: analyzer,
+        guidance: const TwoScreenGuidance(),
+      );
+      await _pickSample(f, SampleImage.settings);
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, twoScreenAction);
+      return (f, analyzer);
+    }
+
+    test('1단계(사진과 같은 화면): 사진에서 대상을 찾아 테두리', () async {
+      final (f, _) = await atStep1();
+      expect(f.screen, ScreenId.d1);
+      expect(f.stepOnOtherScreen, isFalse);
+      expect(f.target, isNotNull);
+    });
+
+    test('2단계(다른 화면): 분석하지 않고 글 안내 카드, 오류로 가지 않는다', () async {
+      final (f, analyzer) = await atStep1();
+      final before = analyzer.calls;
+      await f.dispatch(ActionId.guideNext);
+      expect(f.screen, ScreenId.d2);
+      expect(f.stepOnOtherScreen, isTrue);
+      expect(analyzer.calls, before, reason: '다른 화면의 대상은 이 사진에 없다 — 찾지 않는다');
+      expect(f.target, isNull);
+      expect(f.locating, isFalse);
+      expect(f.error, isNull);
+      expect(
+        f.allowed,
+        containsAll([
+          ActionId.guideNext,
+          ActionId.guidePrev,
+          ActionId.guideMismatch,
+        ]),
+      );
+    });
+
+    test('두 화면에 걸친 기능을 끝까지: 2단계 카드에서 다음 → 완료', () async {
+      final (f, _) = await atStep1();
+      await f.dispatch(ActionId.guideNext);
+      await f.dispatch(ActionId.guideNext);
+      expect(f.screen, ScreenId.done);
+    });
+
+    test('2단계 카드에서 이전 → 1단계로 돌아가 다시 테두리', () async {
+      final (f, _) = await atStep1();
+      await f.dispatch(ActionId.guideNext);
+      await f.dispatch(ActionId.guidePrev);
+      expect(f.screen, ScreenId.d1);
+      expect(f.stepOnOtherScreen, isFalse);
+      expect(f.target, isNotNull);
+    });
+
+    test('같은 화면인데 대상이 없으면 지금처럼 오류 E(NO_TARGET)', () async {
+      final f = testFlow(guidance: const _MissingTargetRepo());
+      await _pickSample(f, SampleImage.settings);
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, f.availableActions.single);
+      expect(f.screen, ScreenId.e);
+      expect(f.error, ErrorCode.noTarget);
+    });
+
+    test('다음 단계를 찾는 중에 뒤로 → 카드에 머문다 (늦게 온 응답은 버린다)', () async {
+      // 설정 → 대화(카드) → 설정(대상 없음). 3단계를 찾는 중에 뒤로 가 2단계 카드에 서면,
+      // 3단계 응답(NO_TARGET)이 늦게 와도 카드를 덮어 오류로 끌고 가지 않아야 한다 (6-2 점검에서 찾은 버그).
+      final f = testFlow(
+        guidance: const TwoScreenGuidance(),
+        analyzer: FakeAnalyzer(delay: const Duration(milliseconds: 50)),
+      );
+      await _pickSample(f, SampleImage.settings);
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, roundTripAction);
+      await f.dispatch(ActionId.guideNext); // 2단계 카드
+      final finding = f.dispatch(ActionId.guideNext); // 3단계 찾는 중
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(f.locating, isTrue);
+      await f.dispatch(ActionId.navBack); // 찾는 중에도 뒤로는 열려 있다
+      expect(f.screen, ScreenId.d2);
+      await finding; // 3단계 응답이 늦게 온다
+      expect(f.screen, ScreenId.d2, reason: '늦은 응답이 오류 화면으로 끌고 가지 않는다');
+      expect(f.error, isNull);
+      expect(f.target, isNull, reason: '카드에 3단계 테두리가 남지 않는다');
+      expect(f.locating, isFalse);
+    });
+  });
+
+  // 시스템설계 3-6 "대상을 찾는 중에는 셋 다 잠근다". 찾는 중에 뒤로 가 다시 찾기 시작하면,
+  // 버린 옛 요청이 끝나도 새 요청 동안 잠금이 남아야 한다 (6-2 점검에서 찾음 — 6번 전부터 있던 버그).
+  group('찾는 중 잠금: 버린 요청이 끝나도 풀리지 않는다', () {
+    final slow = FakeAnalyzer(delay: const Duration(milliseconds: 50));
+
+    test('한 화면 기능: 2단계 찾는 중 뒤로 → 1단계 다시 찾는 중', () async {
+      final f = testFlow(analyzer: slow);
+      await _pickSample(f, SampleImage.chat);
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, f.availableActions.single);
+      final old = f.dispatch(ActionId.guideNext); // 2단계 찾는 중 (요청 1)
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final now = f.dispatch(ActionId.navBack); // 1단계 다시 찾는 중 (요청 2, 요청 1은 버림)
+      await Future<void>.delayed(
+        const Duration(milliseconds: 45),
+      ); // 요청 1은 끝, 요청 2는 아직
+      expect(f.locating, isTrue);
+      expect(f.allows(ActionId.guideNext), isFalse);
+      await Future.wait([old, now]);
+      expect(f.locating, isFalse, reason: '새 요청이 끝나면 풀린다');
+      expect(f.screen, ScreenId.d1);
+    });
+
+    test('화면 왕복: 3단계 찾는 중 뒤로(카드) → 다시 다음 → 3단계 다시 찾는 중', () async {
+      final f = testFlow(guidance: const TwoScreenGuidance(), analyzer: slow);
+      await _pickSample(f, SampleImage.settings);
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, roundTripAction);
+      await f.dispatch(ActionId.guideNext); // 2단계 카드
+      final old = f.dispatch(ActionId.guideNext); // 3단계 찾는 중 (요청 1)
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await f.dispatch(ActionId.navBack); // 2단계 카드 (요청 1 버림)
+      final now = f.dispatch(ActionId.guideNext); // 3단계 다시 찾는 중 (요청 2)
+      await Future<void>.delayed(const Duration(milliseconds: 45));
+      expect(f.locating, isTrue);
+      expect(f.allows(ActionId.guidePrev), isFalse);
+      await Future.wait([old, now]);
+      expect(
+        f.error,
+        ErrorCode.noTarget,
+        reason: '요청 2의 결과(3단계 대상 없음)는 그대로 반영된다',
+      );
+    });
+  });
+
   // 협업규격 3.4 호출 시점 "오류 뒤 떠남", 시스템설계 10-1 "복구 단계에서 다시 고르는 순간 지운다" (4.2 7번)
   group('오류 뒤 떠남: 복구 단계에서 다시 고르는 순간 앞 복사본을 지운다', () {
     /// 갤러리로 한 장 고르고 분석이 실패해 E에 선 흐름. 카메라는 [camera]를 쓴다.
@@ -1273,6 +1410,43 @@ class _RecordingCleanup implements InputCleanup {
   Future<void> openAppSettings() async => settingsOpened++;
   @override
   Future<void> release(PickedImage image) async {}
+}
+
+/// 분석 요청 수를 세는 가짜 분석기 (다른 화면의 단계에서 분석하지 않는지 보려고)
+class _CountingAnalyzer implements ScreenAnalyzer {
+  final _inner = FakeAnalyzer(delay: Duration.zero);
+  var calls = 0;
+  @override
+  Future<AnalysisResult> analyze(AnalyzeRequest request) {
+    calls++;
+    return _inner.analyze(request);
+  }
+}
+
+/// 설정 화면에 있지 않은 글자를 선택자로 쓰는 한 단계 기능 (NO_TARGET 시험용)
+class _MissingTargetRepo implements GuidanceRepository {
+  const _MissingTargetRepo();
+  @override
+  Future<GuidanceFragment> fragment() async => DemoGuidance.fragment;
+  @override
+  Future<List<GuideAction>> actionsFor(String screenId) async => const [
+    GuideAction(
+      actionId: 'settings.missing',
+      screenId: 'demo.settings',
+      title: '없는 메뉴',
+      description: '화면에 없는 글자',
+      steps: [
+        GuideStep(
+          screenId: 'demo.settings',
+          selector: '화면에없는글자',
+          instruction: '없는 메뉴를 눌러주세요',
+          result: '',
+        ),
+      ],
+    ),
+  ];
+  @override
+  Future<String> activeRevision() async => 't';
 }
 
 /// revision을 늦게 돌려주는 기능 맵 (연타 시험용)
