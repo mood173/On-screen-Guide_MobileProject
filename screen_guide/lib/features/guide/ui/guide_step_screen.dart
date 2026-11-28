@@ -10,15 +10,26 @@ import 'package:screen_guide/shared/theme/app_tokens.dart';
 ///
 /// 위쪽 진행 막대(n/N), 목표 UI 인디고 테두리, 안내 카드(#EFEEFF), "다음 단계" / "화면이 달라요 · 다시 분석".
 /// 단계가 바뀌면 카드가 옆으로 넘어간다 (설계 6.2: 흐름은 애니메이션을 기다리지 않음).
+///
+/// 다른 화면의 단계(`flow.stepOnOtherScreen`)는 사진 대신 "다른 화면" 안내 칸을 그리고,
+/// 보조 버튼을 "이 화면 올려서 짚어 보기"로 보인다 — 같은 `guideMismatch` (검토 결론 4-2, 6-3).
+/// Figma에는 이 모양이 없다(13장 X9). D 프레임 배치·색 토큰은 그대로, 사진 칸만 바꾼다 (docs/figma.md 9번).
 class GuideStepScreen extends StatelessWidget {
   const GuideStepScreen({super.key, required this.flow});
   final GuideFlow flow;
 
+  /// 다른 화면 안내 칸 문구 (시험이 같은 값을 본다)
+  static const otherScreenTitle = '이 단계는 다른 화면에서 해요';
+  static const otherScreenBody = '휴대폰에서 아래 안내를 따라 해 주세요. 막히면 그 화면을 올려 주세요.';
+
+  /// 보조 버튼 문구: 같은 화면 / 다른 화면
+  static const mismatchLabel = '화면이 달라요 · 다시 분석';
+  static const uploadLabel = '이 화면 올려서 짚어 보기';
+
   @override
   Widget build(BuildContext context) {
-    final img = flow.picked!;
-    final r = flow.result!;
     final s = flow.currentStep!;
+    final other = flow.stepOnOtherScreen;
     final n = flow.step + 1, total = flow.totalSteps;
     VoidCallback? on(ActionId id) =>
         flow.allows(id) ? () => flow.dispatch(id) : null;
@@ -28,24 +39,7 @@ class GuideStepScreen extends StatelessWidget {
       body: [
         _Progress(value: n / total),
         Text(flow.action!.title, style: AppText.title),
-        Stack(
-          children: [
-            ScreenImage(
-              path: img.path!,
-              imageWidth: r.imageWidth,
-              imageHeight: r.imageHeight,
-              target: flow.target?.box,
-              dimOthers: true,
-              height: 350,
-            ),
-            if (flow.locating)
-              const Positioned.fill(
-                child: Center(
-                  child: CircularProgressIndicator(color: AppColors.primary),
-                ),
-              ),
-          ],
-        ),
+        if (other) const _OtherScreenNotice() else _Photo(flow: flow),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 250),
           transitionBuilder: (child, a) => SlideTransition(
@@ -86,12 +80,88 @@ class GuideStepScreen extends StatelessWidget {
           onPressed: on(ActionId.guideNext),
         ),
         SecondaryAction(
-          '화면이 달라요 · 다시 분석',
+          other ? uploadLabel : mismatchLabel,
           onPressed: on(ActionId.guideMismatch),
         ),
       ],
     );
   }
+}
+
+/// 같은 화면의 단계: 사진 위에 목표 테두리, 찾는 중이면 빙글이.
+class _Photo extends StatelessWidget {
+  const _Photo({required this.flow});
+  final GuideFlow flow;
+
+  @override
+  Widget build(BuildContext context) {
+    final img = flow.picked!;
+    final r = flow.result!;
+    return Stack(
+      children: [
+        ScreenImage(
+          path: img.path!,
+          imageWidth: r.imageWidth,
+          imageHeight: r.imageHeight,
+          target: flow.target?.box,
+          dimOthers: true,
+          height: 350,
+        ),
+        if (flow.locating)
+          const Positioned.fill(
+            child: Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 다른 화면의 단계: 사진 없이 "다른 화면에서 해요" 안내 칸. 화면 읽기는 한 덩어리로 읽는다.
+/// 흰 카드(CP·DENY의 안내 카드와 같은 모양)로 그린다 — 회색은 보조 버튼 색이라 누르는 것처럼 보였다 (11/28 에뮬레이터 확인).
+class _OtherScreenNotice extends StatelessWidget {
+  const _OtherScreenNotice();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label:
+        '${GuideStepScreen.otherScreenTitle}. ${GuideStepScreen.otherScreenBody}',
+    child: ExcludeSemantics(
+      child: SizedBox(
+        width: double.infinity,
+        child: WhiteCard(
+          padding: const EdgeInsets.all(AppSpace.cardPadLarge),
+          child: const Column(
+            children: [
+              Icon(
+                Icons.phone_android_rounded,
+                size: 40,
+                color: AppColors.textTertiary,
+              ),
+              SizedBox(height: 10),
+              Text(
+                GuideStepScreen.otherScreenTitle,
+                textAlign: TextAlign.center,
+                style: AppText.listTitle,
+              ),
+              SizedBox(height: 6),
+              Text(
+                GuideStepScreen.otherScreenBody,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppColors.cardBody,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _Progress extends StatelessWidget {
