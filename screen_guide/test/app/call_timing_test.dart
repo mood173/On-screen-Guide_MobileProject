@@ -18,12 +18,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:screen_guide/app/guide_flow.dart';
 import 'package:screen_guide/features/capture/data/sample_images.dart';
 import 'package:screen_guide/features/capture/domain/image_input.dart';
+import 'package:screen_guide/features/guidance_map/domain/guidance.dart';
 import 'package:screen_guide/features/guidance_map/domain/map_updater.dart';
 import 'package:screen_guide/shared/contracts/action_id.dart';
 import 'package:screen_guide/shared/contracts/screen_id.dart';
 
 import '../support/test_flow.dart';
 import 'flow_explorer.dart';
+import 'two_screen_guidance.dart';
 
 /// 부른 횟수를 세는 정리. [never]면 청소가 끝나지 않는다 (기다리면 멈추는지 보려고).
 class _CountingCleanup implements InputCleanup {
@@ -120,12 +122,14 @@ void main() {
     Future<(int, List<String>)> savesAt({
       PickStatus galleryUse = PickStatus.ok,
       PickStatus cameraStatus = PickStatus.ok,
+      GuidanceRepository? guidance,
     }) async {
       var saves = 0;
       final bad = <String>[];
       await explore(
         galleryUse: galleryUse,
         cameraStatus: cameraStatus,
+        guidance: guidance,
         onStep: (s) {
           if (s.savesNow == 0) return;
           saves++;
@@ -167,6 +171,12 @@ void main() {
         expect(bad, isEmpty);
         expect(saves, greaterThan(0));
       }
+    }, timeout: timeout);
+
+    test('두 화면 맵: 카드 단계를 거친 기능도 저장은 DONE에서만, 한 안내에 한 번 (6-5)', () async {
+      final (saves, bad) = await savesAt(guidance: const TwoScreenGuidance());
+      expect(bad, isEmpty);
+      expect(saves, greaterThan(0));
     }, timeout: timeout);
   });
 

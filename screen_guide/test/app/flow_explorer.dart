@@ -159,6 +159,8 @@ Future<ExploreReport> explore({
   PickStatus galleryUse = PickStatus.ok, // 갤러리 "사용"(한 장을 복사본으로)의 결과
   PickStatus cameraStatus = PickStatus.ok,
   ErrorCode? analyzeFails,
+  GuidanceRepository?
+  guidance, // 기능 맵. 안 주면 데모 맵 (두 화면 기능은 two_screen_guidance.dart, 6-5)
   Set<ActionId> alsoPress = const {},
   void Function(Run start)? onStart,
   required void Function(Step step) onStep,
@@ -182,6 +184,7 @@ Future<ExploreReport> explore({
       ),
       camera: FakeCameraInput(files: copies, status: cameraStatus),
       analyzer: FakeAnalyzer(delay: Duration.zero, failWith: analyzeFails),
+      guidance: guidance,
     );
     var savesAtLastHome = 0;
     for (final (id, arg) in path) {

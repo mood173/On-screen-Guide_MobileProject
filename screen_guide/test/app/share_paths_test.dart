@@ -9,11 +9,13 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:screen_guide/features/capture/domain/image_input.dart';
+import 'package:screen_guide/features/guidance_map/domain/guidance.dart';
 import 'package:screen_guide/shared/contracts/action_id.dart';
 import 'package:screen_guide/shared/contracts/error_code.dart';
 import 'package:screen_guide/shared/contracts/screen_id.dart';
 
 import 'flow_explorer.dart';
+import 'two_screen_guidance.dart';
 
 /// 탐색 한 번의 결과
 class _Report {
@@ -38,12 +40,14 @@ Future<_Report> _explore({
   PickStatus galleryAccess = PickStatus.ok,
   PickStatus cameraStatus = PickStatus.ok,
   ErrorCode? analyzeFails,
+  GuidanceRepository? guidance,
 }) async {
   final sends = <List<Press>>[];
   final explored = await explore(
     galleryAccess: galleryAccess,
     cameraStatus: cameraStatus,
     analyzeFails: analyzeFails,
+    guidance: guidance,
     alsoPress: {ActionId.shareSend}, // 열려 있지 않아도 "보내기"를 직접 눌러 본다 (관문이 막는지)
     onStep: (s) {
       // "이 한 번"에 보내졌는지만 센다 (앞에서 정상으로 보낸 기록은 세지 않는다)
@@ -94,5 +98,16 @@ void main() {
     final r = await _explore(analyzeFails: ErrorCode.analysisFailed);
     expect(r.badPaths.map(showPath), isEmpty);
     expect(r.explored.visited, contains(ScreenId.e));
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  // 4.2 6번 6-5: 다른 화면의 단계(카드)·화면 왕복 길도 지나가 본다
+  test('두 화면 맵: 확인 화면 없이 공유되는 길 0개 (카드 단계를 거친 기능도)', () async {
+    final r = await _explore(guidance: const TwoScreenGuidance());
+    expect(r.badPaths.map(showPath), isEmpty);
+    expect(
+      r.explored.visited,
+      containsAll([ScreenId.d2, ScreenId.done, ScreenId.share]),
+    );
+    expect(r.sends, greaterThan(0));
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

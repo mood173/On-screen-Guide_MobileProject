@@ -23,11 +23,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:screen_guide/app/stage.dart';
 import 'package:screen_guide/features/capture/domain/image_input.dart';
+import 'package:screen_guide/features/guidance_map/domain/guidance.dart';
 import 'package:screen_guide/shared/contracts/action_id.dart';
 import 'package:screen_guide/shared/contracts/error_code.dart';
 import 'package:screen_guide/shared/contracts/screen_id.dart';
 
 import 'flow_explorer.dart';
+import 'two_screen_guidance.dart';
 
 /// 지금 흐름이 ①~③을 어겼으면 그 까닭들, 아니면 빈 목록
 List<String> _broken(Run r) {
@@ -67,6 +69,7 @@ Future<(ExploreReport, List<String>)> _explore({
   PickStatus galleryUse = PickStatus.ok,
   PickStatus cameraStatus = PickStatus.ok,
   ErrorCode? analyzeFails,
+  GuidanceRepository? guidance,
 }) async {
   final bad = <String>[];
   final report = await explore(
@@ -74,6 +77,7 @@ Future<(ExploreReport, List<String>)> _explore({
     galleryUse: galleryUse,
     cameraStatus: cameraStatus,
     analyzeFails: analyzeFails,
+    guidance: guidance,
     onStart: (r) => bad.addAll(_broken(r)),
     onStep: (s) {
       final reasons = _broken(s.run);
@@ -152,5 +156,12 @@ void main() {
     final (r, bad) = await _explore(cameraStatus: PickStatus.readFailed);
     expect(bad, isEmpty);
     expect(r.visited, containsAll([ScreenId.e, ScreenId.gr, ScreenId.done]));
+  }, timeout: timeout);
+
+  // 4.2 6번 6-5: 다른 화면의 단계(카드)·화면 왕복 길도 지나가 본다
+  test('두 화면 맵: 복사본 규칙 (카드 단계를 거친 기능도)', () async {
+    final (r, bad) = await _explore(guidance: const TwoScreenGuidance());
+    expect(bad, isEmpty);
+    expect(r.visited, containsAll([ScreenId.d2, ScreenId.done]));
   }, timeout: timeout);
 }

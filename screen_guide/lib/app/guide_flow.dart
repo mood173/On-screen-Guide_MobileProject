@@ -379,6 +379,10 @@ class GuideFlow extends ChangeNotifier {
       final img = await _gallery.use(id);
       if (!img.ok) return _onPickFailed(img.status, InputKind.gallery);
       picked = img;
+      // 새 사진을 받았으니 앞 사진의 분석 결과·오류 값은 버린다 (카메라 _takePhoto와 같다).
+      // 오류 화면 E에서 갤러리로 와도 옛 오류 값이 안내 단계까지 남지 않게 (6-5 전수 탐색에서 찾음)
+      result = null;
+      error = null;
       _go(ScreenId.gr, FlowState.picked);
     } finally {
       _capturing = false;
