@@ -134,6 +134,19 @@ class GuideFlow extends ChangeNotifier {
   bool get sharing => _sharing;
   bool _sharing = false;
 
+  /// 안내 중 "화면 올리기"로 새 사진을 받는 중 (6-4, 검토 결론 4-2 3번, 시스템설계 3-6 "기능을 유지한 채 입력만 다시").
+  /// 고른 기능·단계 번호는 그대로 둔다.
+  /// 켜는 곳: `guideMismatch`([_startUpload]) 한 곳.
+  /// 끄는 곳(모두 [_endUpload]): 올리기를 취소하거나 입력 쪽 예외로 단계 화면에 그대로일 때, 받기 전 목록에서 뒤로,
+  /// 다른 기능을 고를 때([_startGuide]), 홈([_reset]), 맞추기가 끝날 때(6-4b).
+  bool get uploading => _uploading;
+  bool _uploading = false;
+
+  /// 올리기를 시작할 때 보던 사진. 목록(G)에서 뒤로 갈 때 "아직 새 사진을 받기 전인가"를 이 사진과 **같은 것인지**로 본다.
+  /// 분석 결과(`result`)로 보면 안 된다: 새 사진을 분석하면 결과가 다시 생겨 "받기 전"으로 잘못 읽힌다
+  /// (6-4a 재점검: 새 사진 분석 → RG → 뒤로 ×3 → G → 뒤로가 맞추기 없이 단계로 갔음).
+  PickedImage? _uploadFrom;
+
   /// 권한이 거부된 입력 방식 (협업규격 3.4 "거부된 입력 방식을 세션에 기록", 3.6 세션 값).
   /// 권한 안내 화면(DENY)이 이 값을 보고 "설정 열기"와 "다른 방법으로 대신하기"를 고른다.
   InputKind? get deniedInput => _deniedInput;
@@ -306,7 +319,7 @@ class GuideFlow extends ChangeNotifier {
           await _locate();
         }
       case ActionId.guideMismatch:
-        await _locate(); // 같은 기능 ID를 유지한 채 현재 화면을 다시 분석
+        await _startUpload(); // 같은 기능을 유지한 채 새 화면을 받는다 (6-4)
       case ActionId.navBack:
         await _back();
       case ActionId.navHome:
@@ -465,9 +478,14 @@ class GuideFlow extends ChangeNotifier {
     }
   }
 
+  /// 앞 사진 복사본을 지운다. 분석 결과·테두리는 **그 사진의 것**이라 같이 놓는다:
+  /// 사진은 없는데 결과만 남으면 "앞 사진이 아직 있다"로 잘못 읽힌다
+  /// (6-4a 점검: 올리다 "사용" 실패 → E → 갤러리 → 뒤로가 사진 없는 단계 화면으로 갔음).
   Future<void> _releasePicked() async {
     final p = picked;
     picked = null;
+    result = null;
+    target = null;
     if (p != null) await _cleanup.release(p);
   }
 
@@ -535,10 +553,43 @@ class GuideFlow extends ChangeNotifier {
 
   // ───────────── 안내 ─────────────
   Future<void> _startGuide(GuideAction a) async {
+    _endUpload(); // 다른 기능(또는 같은 기능)을 처음부터 — 올리기는 끝 ("기능 다시 고르기", 4-2 ③)
     action = a;
     step = 0;
     await _locate();
   }
+
+  /// "이 화면 올려서 짚어 보기" · "화면이 달라요" (같은 길, 검토 결론 4-2 3번).
+  /// 기능·단계는 그대로 두고 세션의 입력 방식으로 새 사진만 받는다 (시스템설계 3-6 "세션이 입력 방식을 기억한다"):
+  /// 갤러리면 목록(G), 카메라면 권한 설명 없이 바로 촬영(11/14 결정 — 설명은 한 번이면 충분).
+  /// 앞 사진 복사본은 지금처럼 새 사진을 받을 때 지운다(갤러리 "사용"·카메라 촬영 뒤).
+  Future<void> _startUpload() async {
+    _uploading = true;
+    _uploadFrom = picked;
+    try {
+      if (input == InputKind.camera) {
+        await _takePhoto();
+      } else {
+        await _openGallery();
+      }
+    } finally {
+      // 카메라를 닫거나 권한 창을 취소해(또는 입력 쪽 예외로) 단계 화면에 그대로면 올리기도 끝 (켜진 채 남지 않게)
+      if (screen.stage == Stage.guide) _endUpload();
+    }
+  }
+
+  void _endUpload() {
+    _uploading = false;
+    // 정리용: 켤 때마다 새로 기억하므로 동작은 같지만, 지운 사진의 객체를 붙들고 있지 않게 (6-4a 재점검 B6)
+    _uploadFrom = null;
+  }
+
+  /// 올리는 중이고 아직 새 사진을 받기 전인가: 지금 사진이 올리기를 시작할 때 그 사진 **그대로**.
+  /// 사진은 늘 새 객체로 받으므로(갤러리 "사용"·카메라 촬영) 같은 객체인지([identical])로 본다.
+  /// `picked != null`은 지킴 줄: 지금 길로는 기억한 사진이 빈 값일 수 없지만, 둘 다 빈 값이면
+  /// identical(null, null)이 참이 되어 사진 없는 단계로 가므로 막아 둔다 (6-4a 재점검 B7).
+  bool get _uploadNotReceived =>
+      _uploading && picked != null && identical(picked, _uploadFrom);
 
   /// 현재 단계의 selector로 대상을 찾는다. 찾으면 D(step) 화면, 못 찾으면 E(NO_TARGET).
   /// 단계가 지금 사진과 다른 화면이면 찾지 않고 D(step)에서 글 안내 카드로 (6-2, 검토 결론 4-2 2번 표).
@@ -779,7 +830,14 @@ class GuideFlow extends ChangeNotifier {
   Future<void> _back() async {
     switch (screen) {
       case ScreenId.g:
-        await _reset();
+        // 올리는 중이고 아직 새 사진을 받기 전이면(앞 사진·분석 결과가 그대로) 보던 단계로 (6-4 ㉡).
+        // 새 사진을 받은 뒤에는 그 사진으로 맞추기(6-4b)를 거쳐야 하므로 단계로 바로 가지 않고 평소처럼 홈으로.
+        if (_uploadNotReceived) {
+          _endUpload();
+          await _locate();
+        } else {
+          await _reset();
+        }
       case ScreenId.gs:
         selectedId = null;
         _go(ScreenId.g, FlowState.idle);
@@ -846,6 +904,7 @@ class GuideFlow extends ChangeNotifier {
     slow = false;
     _shareConfirmed = false;
     _historySaved = false;
+    _endUpload();
     _failedStage = null;
     _deniedInput = null;
     _go(ScreenId.h, FlowState.idle);

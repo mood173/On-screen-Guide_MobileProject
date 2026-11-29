@@ -68,7 +68,9 @@ void main() {
     expect(find.text(GuideStepScreen.uploadLabel), findsNothing);
   });
 
-  testWidgets('카드에서 "안내 완료"를 누르면 완료 화면, 올리기 버튼은 관문대로 켜져 있다', (tester) async {
+  testWidgets('카드의 올리기 버튼: 관문대로 켜져 있고, 누르면 기능을 유지한 채 갤러리 목록으로 (6-4)', (
+    tester,
+  ) async {
     _phoneSize(tester);
     final f = (await tester.runAsync(() => _flowAt(toCard: true)))!;
     await tester.pumpWidget(ScreenGuideApp(flow: f));
@@ -82,14 +84,22 @@ void main() {
     );
     expect(upload.onPressed != null, f.allows(ActionId.guideMismatch));
 
-    // 올리기 버튼은 "다음"이 아니다: 눌러도 완료로 넘어가지 않는다 (같은 guideMismatch — 6-4 전에는 카드가 다시 뜬다)
     await tester.runAsync(() async {
       await tester.tap(find.text(GuideStepScreen.uploadLabel));
       await Future<void>.delayed(Duration.zero);
     });
     await tester.pumpAndSettle();
-    expect(f.screen, ScreenId.d2);
+    expect(f.screen, ScreenId.g, reason: '갤러리 세션이라 목록으로 (guideMismatch)');
+    expect(f.uploading, isTrue);
+    expect(f.action?.actionId, twoScreenAction.actionId, reason: '기능은 그대로');
     expect(f.step, 1);
+  });
+
+  testWidgets('카드에서 "안내 완료"를 누르면 완료 화면', (tester) async {
+    _phoneSize(tester);
+    final f = (await tester.runAsync(() => _flowAt(toCard: true)))!;
+    await tester.pumpWidget(ScreenGuideApp(flow: f));
+    await tester.pumpAndSettle();
 
     await tester.runAsync(() async {
       await tester.tap(find.text('안내 완료')); // 2 / 2 단계라 주 버튼은 "안내 완료"

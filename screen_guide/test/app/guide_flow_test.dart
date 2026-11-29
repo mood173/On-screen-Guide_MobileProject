@@ -163,6 +163,17 @@ class _SlowGallery extends FakeGalleryInput {
   }
 }
 
+/// 켜면 권한 확인에서 예외를 던지는 가짜 (포트가 계약을 어긴 경우, E-4).
+class _ThrowingAccessGallery extends FakeGalleryInput {
+  _ThrowingAccessGallery() : super(loadThumbnail: noThumbnail);
+  var throwOnAccess = false;
+  @override
+  Future<PickStatus> requestAccess() async {
+    if (throwOnAccess) throw StateError('권한 확인 실패');
+    return super.requestAccess();
+  }
+}
+
 void main() {
   test('갤러리 흐름: H → G → GS → GR → GA → RG → D1 → DONE', () async {
     final f = _flow();
@@ -1296,6 +1307,180 @@ void main() {
         ErrorCode.noTarget,
         reason: '요청 2의 결과(3단계 대상 없음)는 그대로 반영된다',
       );
+    });
+  });
+
+  // 4.2 6번 6-4a: 화면 올리기 시작·취소·뒤로 (검토 결론 4-2 3번, 시스템설계 3-6). 맞추기는 6-4b.
+  group('화면 올리기: 시작·취소·뒤로', () {
+    /// 두 화면 기능의 2단계 카드에 선 흐름 (갤러리 세션)
+    Future<(GuideFlow, _RecordingFiles)> galleryAtCard() async {
+      final files = _RecordingFiles();
+      final f = testFlow(files: files, guidance: const TwoScreenGuidance());
+      await _pickSample(f, SampleImage.settings);
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, twoScreenAction);
+      await f.dispatch(ActionId.guideNext);
+      expect(f.stepOnOtherScreen, isTrue);
+      return (f, files);
+    }
+
+    /// 카메라로 찍은 설정 화면으로 두 화면 기능 1단계에 선 흐름 (카메라 세션)
+    Future<(GuideFlow, _RecordingFiles, FakeCameraInput)>
+    cameraAtStep1() async {
+      final files = _RecordingFiles();
+      final camera = FakeCameraInput(files: files);
+      final f = testFlow(
+        files: files,
+        camera: camera,
+        guidance: const TwoScreenGuidance(),
+      );
+      await f.dispatch(ActionId.captureCamera); // → CP
+      await f.dispatch(ActionId.captureCamera); // → CR
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, twoScreenAction);
+      expect(f.screen, ScreenId.d1);
+      return (f, files, camera);
+    }
+
+    test('갤러리 세션: 올리기 → 목록(G), 기능·단계·앞 사진은 그대로', () async {
+      final (f, files) = await galleryAtCard();
+      final before = f.picked!.path;
+      await f.dispatch(ActionId.guideMismatch);
+      expect(f.screen, ScreenId.g);
+      expect(f.uploading, isTrue);
+      expect(f.action?.actionId, twoScreenAction.actionId);
+      expect(f.step, 1);
+      expect(f.picked?.path, before, reason: '앞 사진은 새 사진을 "사용"할 때 지운다');
+      expect(files.released, isEmpty);
+    });
+
+    test('카메라 세션: 올리기 → 권한 설명 없이 바로 촬영 → 찍은 사진(CR), 앞 사진은 받은 뒤 지움', () async {
+      final (f, files, _) = await cameraAtStep1();
+      final before = f.picked!.path;
+      await f.dispatch(ActionId.guideMismatch);
+      expect(f.screen, ScreenId.cr);
+      expect(f.uploading, isTrue);
+      expect(files.released, [before]);
+      expect(f.action?.actionId, twoScreenAction.actionId);
+    });
+
+    test('카메라를 닫으면(취소) 보던 단계 그대로, 올리는 중은 꺼진다', () async {
+      final (f, files, camera) = await cameraAtStep1();
+      camera.status = PickStatus.cancelled;
+      await f.dispatch(ActionId.guideMismatch);
+      expect(f.screen, ScreenId.d1);
+      expect(f.uploading, isFalse);
+      expect(files.released, isEmpty);
+      expect(f.target, isNotNull, reason: '앞 사진의 테두리 그대로');
+    });
+
+    test('받기 전 목록(G)에서 뒤로 → 보던 단계로, 올리는 중은 꺼진다 (㉡)', () async {
+      final (f, _) = await galleryAtCard();
+      await f.dispatch(ActionId.guideMismatch);
+      await f.dispatch(ActionId.navBack);
+      expect(f.screen, ScreenId.d2);
+      expect(f.stepOnOtherScreen, isTrue, reason: '앞 사진·분석 결과 그대로라 다시 카드');
+      expect(f.uploading, isFalse);
+    });
+
+    test('받은 뒤(GR)에서 뒤로 → 한 칸씩(GS), 올리는 중은 그대로', () async {
+      final (f, files) = await galleryAtCard();
+      final before = f.picked!.path;
+      await f.dispatch(ActionId.guideMismatch);
+      await f.dispatch(ActionId.capturePick, SampleImage.chat.id);
+      await f.dispatch(ActionId.captureConfirm); // 새 사진 받음 → 앞 사진 지움
+      expect(files.released, [before]);
+      await f.dispatch(ActionId.navBack);
+      expect(f.screen, ScreenId.gs);
+      expect(f.uploading, isTrue);
+    });
+
+    test(
+      '올리다 "사용" 실패(E) → 갤러리 → 뒤로: 앞 사진이 없으니 단계가 아니라 홈으로 (6-4a 점검에서 찾은 버그)',
+      () async {
+        final gallery = FakeGalleryInput(loadThumbnail: noThumbnail);
+        final f = testFlow(
+          gallery: gallery,
+          guidance: const TwoScreenGuidance(),
+        );
+        await _pickSample(f, SampleImage.settings);
+        await f.dispatch(ActionId.analyzeRun);
+        await f.dispatch(ActionId.guideStart, twoScreenAction); // 1단계 (같은 화면)
+        await f.dispatch(ActionId.guideMismatch); // 목록
+        gallery.useStatus = PickStatus.readFailed;
+        await f.dispatch(ActionId.capturePick, SampleImage.chat.id);
+        await f.dispatch(ActionId.captureConfirm); // 앞 사진을 지운 뒤 가져오기 실패 → E
+        expect(f.screen, ScreenId.e);
+        expect(f.picked, isNull);
+        expect(f.result, isNull, reason: '사진을 놓으면 그 사진의 결과도 놓는다');
+        gallery.useStatus = PickStatus.ok;
+        await f.dispatch(ActionId.captureGallery); // E → 목록
+        await f.dispatch(ActionId.navBack);
+        expect(f.screen, ScreenId.h, reason: '사진 없는 단계 화면으로 가지 않는다');
+        expect(f.notice, isNull, reason: '흐름이 오류를 내지 않는다');
+        expect(f.uploading, isFalse);
+      },
+    );
+
+    test('홈으로 가면 올리는 중은 꺼진다', () async {
+      final (f, _) = await galleryAtCard();
+      await f.dispatch(ActionId.guideMismatch);
+      await f.dispatch(ActionId.capturePick, SampleImage.chat.id);
+      await f.dispatch(ActionId.captureConfirm);
+      await f.dispatch(ActionId.navBack); // GS
+      await f.dispatch(ActionId.navBack); // G
+      await f.dispatch(ActionId.navBack); // 새 사진을 받은 뒤라 단계로 못 돌아감 → 홈
+      expect(f.screen, ScreenId.h);
+      expect(f.uploading, isFalse);
+    });
+
+    test(
+      '새 사진을 분석한 뒤(RG) 뒤로 ×3 → G → 뒤로: 맞추기 없이 단계로 가지 않고 홈으로 (6-4a 재점검에서 찾은 버그)',
+      () async {
+        final (f, _) = await galleryAtCard();
+        await f.dispatch(ActionId.guideMismatch);
+        await f.dispatch(ActionId.capturePick, SampleImage.chat.id);
+        await f.dispatch(ActionId.captureConfirm);
+        await f.dispatch(ActionId.analyzeRun);
+        expect(f.screen, ScreenId.rg);
+        expect(
+          f.result,
+          isNotNull,
+          reason: '새 사진의 결과 — "결과가 있다"로는 받기 전인지 알 수 없다',
+        );
+        await f.dispatch(ActionId.navBack); // GR
+        await f.dispatch(ActionId.navBack); // GS
+        await f.dispatch(ActionId.navBack); // G
+        expect(f.screen, ScreenId.g);
+        await f.dispatch(ActionId.navBack);
+        expect(f.screen, ScreenId.h, reason: '새 사진은 맞추기(6-4b)를 거쳐야 단계로 간다');
+        expect(f.uploading, isFalse);
+      },
+    );
+
+    test('새 사진의 결과(RG)에서 기능을 고르면 올리기는 끝난다', () async {
+      final (f, _) = await galleryAtCard();
+      await f.dispatch(ActionId.guideMismatch);
+      await f.dispatch(ActionId.capturePick, SampleImage.settings.id);
+      await f.dispatch(ActionId.captureConfirm);
+      await f.dispatch(ActionId.analyzeRun);
+      expect(f.uploading, isTrue);
+      await f.dispatch(ActionId.guideStart, twoScreenAction);
+      expect(f.screen, ScreenId.d1);
+      expect(f.uploading, isFalse, reason: '기능 다시 고르기는 처음부터 (4-2 ③)');
+    });
+
+    test('올리기 중 입력 쪽 예외: 단계 화면에 그대로, 올리는 중은 켜진 채 남지 않는다', () async {
+      final gallery = _ThrowingAccessGallery();
+      final f = testFlow(gallery: gallery, guidance: const TwoScreenGuidance());
+      await _pickSample(f, SampleImage.settings);
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, twoScreenAction);
+      gallery.throwOnAccess = true;
+      await f.dispatch(ActionId.guideMismatch);
+      expect(f.screen, ScreenId.d1);
+      expect(f.notice, isNotNull, reason: '예외는 dispatch가 받아 문구로');
+      expect(f.uploading, isFalse);
     });
   });
 
