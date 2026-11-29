@@ -20,6 +20,7 @@ import 'package:screen_guide/shared/contracts/error_code.dart';
 import 'package:screen_guide/shared/contracts/flow_state.dart';
 import 'package:screen_guide/shared/contracts/screen_id.dart';
 import 'package:screen_guide/shared/share_text.dart';
+import 'package:screen_guide/shared/step_match.dart';
 
 /// 흐름 입구 (시스템설계_최종 6-2).
 ///
@@ -138,7 +139,7 @@ class GuideFlow extends ChangeNotifier {
   /// 고른 기능·단계 번호는 그대로 둔다.
   /// 켜는 곳: `guideMismatch`([_startUpload]) 한 곳.
   /// 끄는 곳(모두 [_endUpload]): 올리기를 취소하거나 입력 쪽 예외로 단계 화면에 그대로일 때, 받기 전 목록에서 뒤로,
-  /// 다른 기능을 고를 때([_startGuide]), 홈([_reset]), 맞추기가 끝날 때(6-4b).
+  /// 다른 기능을 고를 때([_startGuide]), 홈([_reset]), 올린 사진을 단계에 맞췄을 때([_matchUploaded]).
   bool get uploading => _uploading;
   bool _uploading = false;
 
@@ -540,11 +541,36 @@ class GuideFlow extends ChangeNotifier {
     availableActions = await _guidance.actionsFor(r.screenId!);
     // 기다리는 사이 사용자가 취소했으면 결과 화면으로 끌고 가지 않는다 (E-5).
     if (screen.stage != Stage.analyze) return;
+    if (_uploading && await _matchUploaded(r.screenId!)) return;
+    // 평소: 결과 화면. 올리는 중인데 맞는 단계가 없으면(③) 같은 결과 화면에
+    // "이 기능의 화면이 아니에요" 칸과 [다시 올리기]가 붙는다 ([notThisFeature]).
     _go(
       _scene(gallery: ScreenId.rg, camera: ScreenId.rc),
       FlowState.identified,
     );
   }
+
+  /// 올린 사진을 고른 기능의 단계에 맞춘다 (6-4b, 검토 결론 4-2 3번 ①②③, 시스템설계 3-6).
+  /// 맞는 단계가 있으면(①②) 결과 화면을 건너뛰고 그 단계로 가서 테두리를 찾는다 → true.
+  /// 없으면(③) false — 올리기는 켜진 채 결과 화면으로 간다.
+  Future<bool> _matchUploaded(String screenId) async {
+    final k = matchStep(
+      [for (final s in action!.steps) s.screenId],
+      current: step,
+      screenId: screenId,
+    );
+    if (k == null) return false;
+    _endUpload();
+    step = k;
+    await _locate();
+    return true;
+  }
+
+  /// 결과 화면이 "이 기능의 화면이 아니에요"(검토 결론 4-2 ③)를 보일 때.
+  /// 올리는 중에 결과 화면에 있는 길은 맞추기가 실패한 경우([_analyzeFirst]) 하나뿐이다
+  /// — 맞으면 단계로 가고, 기능을 다시 고르면 올리기가 끝난다.
+  bool get notThisFeature =>
+      _uploading && (screen == ScreenId.rg || screen == ScreenId.rc);
 
   /// 분석 취소 → 확인 장면(GR / CR)으로. 요청 번호 버리기·타이머 정지는 _onExit(analyze)가 한다.
   void _cancel() {

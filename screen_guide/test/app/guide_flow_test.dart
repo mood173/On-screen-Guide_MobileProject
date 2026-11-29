@@ -1437,9 +1437,14 @@ void main() {
     test(
       '새 사진을 분석한 뒤(RG) 뒤로 ×3 → G → 뒤로: 맞추기 없이 단계로 가지 않고 홈으로 (6-4a 재점검에서 찾은 버그)',
       () async {
-        final (f, _) = await galleryAtCard();
+        // 6-4b부터 맞는 사진은 단계로 가므로, 이 기능에 없는 화면(③)으로 결과 화면에 선다:
+        // 채팅 기능을 하다가 설정 화면을 올린다
+        final f = _flow();
+        await _pickSample(f, SampleImage.chat);
+        await f.dispatch(ActionId.analyzeRun);
+        await f.dispatch(ActionId.guideStart, f.availableActions.first);
         await f.dispatch(ActionId.guideMismatch);
-        await f.dispatch(ActionId.capturePick, SampleImage.chat.id);
+        await f.dispatch(ActionId.capturePick, SampleImage.settings.id);
         await f.dispatch(ActionId.captureConfirm);
         await f.dispatch(ActionId.analyzeRun);
         expect(f.screen, ScreenId.rg);
@@ -1453,22 +1458,13 @@ void main() {
         await f.dispatch(ActionId.navBack); // G
         expect(f.screen, ScreenId.g);
         await f.dispatch(ActionId.navBack);
-        expect(f.screen, ScreenId.h, reason: '새 사진은 맞추기(6-4b)를 거쳐야 단계로 간다');
+        expect(f.screen, ScreenId.h, reason: '새 사진은 맞추기를 거쳐야 단계로 간다');
         expect(f.uploading, isFalse);
       },
     );
 
-    test('새 사진의 결과(RG)에서 기능을 고르면 올리기는 끝난다', () async {
-      final (f, _) = await galleryAtCard();
-      await f.dispatch(ActionId.guideMismatch);
-      await f.dispatch(ActionId.capturePick, SampleImage.settings.id);
-      await f.dispatch(ActionId.captureConfirm);
-      await f.dispatch(ActionId.analyzeRun);
-      expect(f.uploading, isTrue);
-      await f.dispatch(ActionId.guideStart, twoScreenAction);
-      expect(f.screen, ScreenId.d1);
-      expect(f.uploading, isFalse, reason: '기능 다시 고르기는 처음부터 (4-2 ③)');
-    });
+    // "새 사진의 결과에서 기능을 고르면 올리기는 끝"은 6-4b부터 '올린 사진 맞추기' 묶음의
+    // "③ 뒤 [기능 다시 고르기]" 시험이 본다 (결과 화면에 서는 길이 ③ 하나뿐이라 같은 시험이 됨).
 
     test('올리기 중 입력 쪽 예외: 단계 화면에 그대로, 올리는 중은 켜진 채 남지 않는다', () async {
       final gallery = _ThrowingAccessGallery();
@@ -1481,6 +1477,235 @@ void main() {
       expect(f.screen, ScreenId.d1);
       expect(f.notice, isNotNull, reason: '예외는 dispatch가 받아 문구로');
       expect(f.uploading, isFalse);
+    });
+  });
+
+  // 4.2 6번 6-4b: 올린 사진을 고른 기능의 단계에 맞춘다 (검토 결론 4-2 3번 ①②③, 시스템설계 3-6).
+  // 맞추기 함수 자체의 규칙은 test/shared/step_match_test.dart가 본다. 여기서는 흐름이 그 결과대로 가는지.
+  group('올린 사진 맞추기', () {
+    /// 두 화면 기능(1단계 설정 → 2단계 채팅)을 설정 사진으로 시작한 흐름. [toCard]면 2단계 카드까지.
+    Future<GuideFlow> started({
+      required bool toCard,
+      ScreenAnalyzer? analyzer,
+    }) async {
+      final f = testFlow(
+        guidance: const TwoScreenGuidance(),
+        analyzer: analyzer,
+      );
+      await _pickSample(f, SampleImage.settings);
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, twoScreenAction);
+      if (toCard) await f.dispatch(ActionId.guideNext);
+      return f;
+    }
+
+    /// 올리기 → 목록에서 [s] 고르기 → 사용 → 분석
+    Future<void> upload(GuideFlow f, SampleImage s) async {
+      await f.dispatch(ActionId.guideMismatch);
+      await f.dispatch(ActionId.capturePick, s.id);
+      await f.dispatch(ActionId.captureConfirm);
+      await f.dispatch(ActionId.analyzeRun);
+    }
+
+    test('① 2단계 카드에서 채팅 화면을 올리면: 결과 화면 없이 2단계, 테두리', () async {
+      final f = await started(toCard: true);
+      final seen = <ScreenId>[];
+      f.addListener(() => seen.add(f.screen));
+      await upload(f, SampleImage.chat);
+      expect(f.screen, ScreenId.d2);
+      expect(f.step, 1);
+      expect(f.stepOnOtherScreen, isFalse, reason: '이제 사진과 단계의 화면이 같다');
+      expect(f.target, isNotNull, reason: '그 단계의 대상에 테두리 (시스템설계 3-6)');
+      expect(f.uploading, isFalse, reason: '맞췄으니 올리기는 끝');
+      expect(f.action?.actionId, twoScreenAction.actionId);
+      expect(seen, isNot(contains(ScreenId.rg)), reason: '맞으면 선택 단계를 건너뛴다');
+    });
+
+    test('① 앞으로: 1단계에서 채팅 화면을 올리면 2단계로', () async {
+      final f = await started(toCard: false);
+      await upload(f, SampleImage.chat);
+      expect(f.screen, ScreenId.d2);
+      expect(f.target, isNotNull);
+    });
+
+    test('② 뒤로: 2단계 카드에서 설정 화면을 올리면 1단계로', () async {
+      final f = await started(toCard: true);
+      await upload(f, SampleImage.settings);
+      expect(f.screen, ScreenId.d1);
+      expect(f.step, 0);
+      expect(f.target, isNotNull);
+      expect(f.uploading, isFalse);
+    });
+
+    test('① 지금 단계부터 찾는다: 왕복 기능 2단계에서 설정 화면 → 1단계가 아니라 3단계', () async {
+      // 왕복 기능: 1 설정 → 2 채팅 → 3 설정(화면에 없는 글자라 테두리를 못 찾음)
+      final f = testFlow(guidance: const TwoScreenGuidance());
+      await _pickSample(f, SampleImage.settings);
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, roundTripAction);
+      await f.dispatch(ActionId.guideNext); // 2단계 카드
+      await upload(f, SampleImage.settings);
+      expect(f.step, 2, reason: '① 지금 단계(2) 뒤의 첫 설정 단계 = 3단계');
+      expect(f.screen, ScreenId.e, reason: '3단계 대상이 화면에 없어 NO_TARGET');
+      expect(f.error, ErrorCode.noTarget);
+    });
+
+    test('③ 이 기능의 화면이 아님: 결과 화면 + 안내, 기능·단계·올리기는 그대로', () async {
+      // 채팅 화면만 쓰는 기능을 하다가 설정 화면을 올린다
+      final f = _flow();
+      await _pickSample(f, SampleImage.chat);
+      await f.dispatch(ActionId.analyzeRun);
+      final chatSend = f.availableActions.firstWhere(
+        (a) => a.actionId == 'chat.send',
+      );
+      await f.dispatch(ActionId.guideStart, chatSend);
+      await upload(f, SampleImage.settings);
+      expect(f.screen, ScreenId.rg);
+      expect(f.notThisFeature, isTrue);
+      expect(f.uploading, isTrue, reason: '[다시 올리기]로 같은 기능에 다시 맞출 수 있게');
+      expect(f.action?.actionId, 'chat.send');
+      expect(f.step, 0);
+      expect(f.availableActions.map((a) => a.screenId).toSet(), {
+        'demo.settings',
+      }, reason: '[기능 다시 고르기]는 올린 화면의 기능 목록');
+
+      // [다시 올리기] → 목록 → 채팅 화면 → 이번엔 맞는다
+      await f.dispatch(ActionId.captureRetake);
+      expect(f.screen, ScreenId.g);
+      expect(f.uploading, isTrue);
+      await f.dispatch(ActionId.capturePick, SampleImage.chat.id);
+      await f.dispatch(ActionId.captureConfirm);
+      await f.dispatch(ActionId.analyzeRun);
+      expect(f.screen, ScreenId.d1);
+      expect(f.action?.actionId, 'chat.send');
+      expect(f.target, isNotNull);
+      expect(f.uploading, isFalse);
+    });
+
+    test('③ 뒤 [기능 다시 고르기]: 새 기능을 처음부터, 안내 칸은 사라진다', () async {
+      final f = _flow();
+      await _pickSample(f, SampleImage.chat);
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, f.availableActions.first);
+      await upload(f, SampleImage.settings);
+      expect(f.notThisFeature, isTrue);
+      await f.dispatch(ActionId.guideStart, f.availableActions.first);
+      expect(f.screen, ScreenId.d1);
+      expect(f.action?.screenId, 'demo.settings');
+      expect(f.uploading, isFalse);
+      expect(f.notThisFeature, isFalse);
+    });
+
+    test('평소(올리기 아님) 결과 화면에는 안내가 없다', () async {
+      final f = await _toResult(SampleImage.settings);
+      expect(f.screen, ScreenId.rg);
+      expect(f.notThisFeature, isFalse);
+    });
+
+    test('화면을 모름(UNKNOWN_SCREEN) → E, 거기서 다시 올리면 이어서 맞춘다', () async {
+      final analyzer = _UnknownOnceAnalyzer();
+      final f = await started(toCard: true, analyzer: analyzer);
+      analyzer.unknownNext = true;
+      await upload(f, SampleImage.chat);
+      expect(f.screen, ScreenId.e);
+      expect(f.error, ErrorCode.unknownScreen);
+      expect(f.uploading, isTrue);
+      await f.dispatch(ActionId.captureGallery); // E → 목록 (앞 복사본은 이때 지움)
+      await f.dispatch(ActionId.capturePick, SampleImage.chat.id);
+      await f.dispatch(ActionId.captureConfirm);
+      await f.dispatch(ActionId.analyzeRun);
+      expect(f.screen, ScreenId.d2);
+      expect(f.step, 1);
+      expect(f.target, isNotNull);
+      expect(f.error, isNull);
+      expect(f.uploading, isFalse);
+    });
+
+    test('카메라 세션: 찍은 사진(CR) → 분석 → 맞는 단계로', () async {
+      final camera = FakeCameraInput();
+      final f = testFlow(camera: camera, guidance: const TwoScreenGuidance());
+      await f.dispatch(ActionId.captureCamera); // CP
+      await f.dispatch(ActionId.captureCamera); // CR (설정)
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, twoScreenAction);
+      await f.dispatch(ActionId.guideNext); // 2단계 카드
+      camera.sample = SampleImage.chat;
+      await f.dispatch(ActionId.guideMismatch); // 바로 촬영 → CR
+      expect(f.screen, ScreenId.cr);
+      await f.dispatch(ActionId.analyzeRun);
+      expect(f.screen, ScreenId.d2);
+      expect(f.target, isNotNull);
+      expect(f.uploading, isFalse);
+    });
+
+    test('올린 사진 분석을 취소하면 확인 장면(GR), 늦게 온 응답으로 단계에 가지 않는다', () async {
+      final f = await started(
+        toCard: true,
+        analyzer: FakeAnalyzer(delay: const Duration(milliseconds: 50)),
+      );
+      await f.dispatch(ActionId.guideMismatch);
+      await f.dispatch(ActionId.capturePick, SampleImage.chat.id);
+      await f.dispatch(ActionId.captureConfirm);
+      final run = f.dispatch(ActionId.analyzeRun);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await f.dispatch(ActionId.analyzeCancel);
+      await run;
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(f.screen, ScreenId.gr);
+      expect(f.uploading, isTrue, reason: '다시 분석하면 그때 맞춘다');
+      await f.dispatch(ActionId.analyzeRun);
+      expect(f.screen, ScreenId.d2);
+    });
+
+    test('맞춘 뒤 1단계에서 뒤로 → 새 사진의 결과 화면, 안내 칸 없음', () async {
+      final f = await started(toCard: true);
+      await upload(f, SampleImage.settings); // ② → 1단계
+      expect(f.screen, ScreenId.d1);
+      await f.dispatch(ActionId.navBack);
+      expect(f.screen, ScreenId.rg);
+      expect(f.notThisFeature, isFalse, reason: '올리기는 맞출 때 끝났다');
+    });
+
+    // 분석은 끝났는데 기능 목록(actionsFor)을 읽는 사이 취소한 경우 (E-5).
+    // _analyzeFirst의 "분석 단계가 아니면 멈춤" 줄이 막는다. 6-4b부터는 이 줄이 맞추기보다 앞에 있어야
+    // 취소했는데 단계 화면으로 끌려가지 않는다 (6-4b 점검: 이 줄을 지워도 시험이 다 통과했음).
+    test('평소: 기능 목록을 읽는 사이 취소하면 확인 장면(GR)에 그대로 (E-5)', () async {
+      final repo = _HoldActionsRepo();
+      final f = testFlow(guidance: repo);
+      await _pickSample(f, SampleImage.settings);
+      repo.holdNext();
+      final run = f.dispatch(ActionId.analyzeRun);
+      await repo.waiting; // 분석은 끝났고 목록을 기다리는 중
+      expect(f.screen, ScreenId.ga);
+      await f.dispatch(ActionId.analyzeCancel);
+      repo.release();
+      await run;
+      expect(f.screen, ScreenId.gr, reason: '취소했으니 결과 화면으로 끌고 가지 않는다');
+    });
+
+    test('올리는 중: 기능 목록을 읽는 사이 취소하면 GR에 그대로, 단계로 끌려가지 않는다', () async {
+      final repo = _HoldActionsRepo();
+      final f = testFlow(guidance: repo);
+      await _pickSample(f, SampleImage.settings);
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, twoScreenAction);
+      await f.dispatch(ActionId.guideNext); // 2단계 카드
+      await f.dispatch(ActionId.guideMismatch);
+      await f.dispatch(ActionId.capturePick, SampleImage.chat.id);
+      await f.dispatch(ActionId.captureConfirm);
+      repo.holdNext();
+      final run = f.dispatch(ActionId.analyzeRun);
+      await repo.waiting;
+      await f.dispatch(ActionId.analyzeCancel);
+      repo.release();
+      await run;
+      expect(
+        f.screen,
+        ScreenId.gr,
+        reason: '채팅 화면은 2단계와 맞지만, 취소했으니 단계로 가지 않는다',
+      );
+      expect(f.uploading, isTrue, reason: '다시 분석하면 그때 맞춘다');
+      expect(f.locating, isFalse);
     });
   });
 
@@ -1598,6 +1823,50 @@ class _RecordingCleanup implements InputCleanup {
 }
 
 /// 분석 요청 수를 세는 가짜 분석기 (다른 화면의 단계에서 분석하지 않는지 보려고)
+/// [unknownNext]를 켜면 다음 한 번은 "화면을 모름"(성공인데 화면 ID 없음)으로 답하는 분석기 (UNKNOWN_SCREEN 시험용)
+class _UnknownOnceAnalyzer implements ScreenAnalyzer {
+  final _inner = FakeAnalyzer(delay: Duration.zero);
+  var unknownNext = false;
+  @override
+  Future<AnalysisResult> analyze(AnalyzeRequest request) async {
+    if (unknownNext && request.target == null) {
+      unknownNext = false;
+      return AnalysisResult(requestId: request.requestId, ok: true);
+    }
+    return _inner.analyze(request);
+  }
+}
+
+/// [holdNext]를 부르면 다음 한 번의 기능 목록(actionsFor)을 [release]까지 붙잡는 맵 (E-5 취소 시험용).
+/// 붙잡기 시작하면 [waiting]이 끝난다. 맵 내용은 두 화면 맵 그대로.
+class _HoldActionsRepo implements GuidanceRepository {
+  final _inner = const TwoScreenGuidance();
+  Completer<void>? _gate; // 다음 호출이 붙잡을 문
+  Completer<void>? _held; // 지금 붙잡고 있는 문 ([release]가 연다)
+  final _started = Completer<void>();
+
+  void holdNext() => _gate = Completer<void>();
+  Future<void> get waiting => _started.future;
+  void release() => _held?.complete();
+
+  @override
+  Future<GuidanceFragment> fragment() => _inner.fragment();
+  @override
+  Future<List<GuideAction>> actionsFor(String screenId) async {
+    final gate = _gate;
+    if (gate != null) {
+      _gate = null;
+      _held = gate;
+      _started.complete();
+      await gate.future;
+    }
+    return _inner.actionsFor(screenId);
+  }
+
+  @override
+  Future<String> activeRevision() => _inner.activeRevision();
+}
+
 class _CountingAnalyzer implements ScreenAnalyzer {
   final _inner = FakeAnalyzer(delay: Duration.zero);
   var calls = 0;
