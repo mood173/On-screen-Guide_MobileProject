@@ -1709,6 +1709,75 @@ void main() {
     });
   });
 
+  // 4.2 6번 6-4c: 새 사진을 받으면 고른 기능은? — 기능을 유지하는 길은 "화면 올리기" 하나뿐 (시스템설계 3-6).
+  group('새 사진과 고른 기능', () {
+    // 왕복 기능(1 설정 → 2 채팅 → 3 설정, 3단계 대상은 화면에 없음)으로 3단계에서 E에 선다.
+    // 단계 번호가 2라서 "단계 번호를 버린다"를 볼 수 있다 (1단계짜리 기능이면 원래 0이라 못 봄 — 6-4c 점검 S1).
+    Future<void> toStep3Error(GuideFlow f) async {
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, roundTripAction);
+      await f.dispatch(ActionId.guideNext); // 2단계 카드
+      await f.dispatch(ActionId.guideNext); // 3단계 → NO_TARGET
+      expect(f.screen, ScreenId.e);
+      expect(f.error, ErrorCode.noTarget);
+      expect(f.step, 2);
+    }
+
+    test('갤러리: 안내 중 오류(E) → 다른 이미지 선택 → 사용: 기능·단계 번호를 버린다', () async {
+      final f = testFlow(guidance: const TwoScreenGuidance());
+      await _pickSample(f, SampleImage.settings);
+      await toStep3Error(f);
+      await f.dispatch(ActionId.captureRetake); // E "다른 이미지 선택" → 목록
+      await f.dispatch(ActionId.capturePick, SampleImage.chat.id);
+      await f.dispatch(ActionId.captureConfirm);
+      expect(f.screen, ScreenId.gr);
+      expect(f.action, isNull, reason: '올리기가 아니니 앞 안내의 기능은 남기지 않는다');
+      expect(f.step, 0, reason: '3단계(2)였던 번호도 버린다');
+      expect(f.uploading, isFalse);
+    });
+
+    test('카메라: 안내 중 오류(E) → 다시 촬영: 기능·단계 번호를 버린다', () async {
+      final camera = FakeCameraInput();
+      final f = testFlow(camera: camera, guidance: const TwoScreenGuidance());
+      await f.dispatch(ActionId.captureCamera); // CP
+      await f.dispatch(ActionId.captureCamera); // CR (설정)
+      await toStep3Error(f);
+      await f.dispatch(ActionId.captureRetake); // 카메라 세션이라 바로 촬영
+      expect(f.screen, ScreenId.cr);
+      expect(f.action, isNull);
+      expect(f.step, 0, reason: '3단계(2)였던 번호도 버린다');
+    });
+
+    test('올리는 중이면 새 사진을 받아도 기능·단계 번호는 그대로 (맞추기에 쓴다)', () async {
+      final f = testFlow(guidance: const TwoScreenGuidance());
+      await _pickSample(f, SampleImage.settings);
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, twoScreenAction);
+      await f.dispatch(ActionId.guideNext);
+      await f.dispatch(ActionId.guideMismatch);
+      await f.dispatch(ActionId.capturePick, SampleImage.chat.id);
+      await f.dispatch(ActionId.captureConfirm);
+      expect(f.screen, ScreenId.gr);
+      expect(f.action?.actionId, twoScreenAction.actionId);
+      expect(f.step, 1);
+    });
+
+    test('카메라 세션에서 올리는 중이면 찍은 뒤에도 기능·단계 번호는 그대로', () async {
+      final camera = FakeCameraInput();
+      final f = testFlow(camera: camera, guidance: const TwoScreenGuidance());
+      await f.dispatch(ActionId.captureCamera);
+      await f.dispatch(ActionId.captureCamera);
+      await f.dispatch(ActionId.analyzeRun);
+      await f.dispatch(ActionId.guideStart, twoScreenAction);
+      await f.dispatch(ActionId.guideNext);
+      camera.sample = SampleImage.chat;
+      await f.dispatch(ActionId.guideMismatch);
+      expect(f.screen, ScreenId.cr);
+      expect(f.action?.actionId, twoScreenAction.actionId);
+      expect(f.step, 1);
+    });
+  });
+
   // 협업규격 3.4 호출 시점 "오류 뒤 떠남", 시스템설계 10-1 "복구 단계에서 다시 고르는 순간 지운다" (4.2 7번)
   group('오류 뒤 떠남: 복구 단계에서 다시 고르는 순간 앞 복사본을 지운다', () {
     /// 갤러리로 한 장 고르고 분석이 실패해 E에 선 흐름. 카메라는 [camera]를 쓴다.

@@ -64,6 +64,11 @@ void main() {
 
     expect(find.byType(ScreenImage), findsOneWidget);
     expect(find.text(GuideStepScreen.otherScreenTitle), findsNothing);
+    expect(
+      GuideStepScreen.mismatchLabel,
+      '화면이 달라요 · 화면 올려서 짚어 보기',
+      reason: '시스템설계 3-6의 이름. 누르면 다시 분석이 아니라 새 화면을 받는다 (검토 결론 4-2 3번, 6-4c)',
+    );
     expect(find.text(GuideStepScreen.mismatchLabel), findsOneWidget);
     expect(find.text(GuideStepScreen.uploadLabel), findsNothing);
   });
@@ -123,6 +128,21 @@ void main() {
     );
     handle.dispose();
   });
+
+  for (final scale in [1.5, 2.0]) {
+    testWidgets('작은 화면 360×640, 글씨 $scale배: 같은 화면 단계(긴 보조 버튼 문구)가 넘치지 않는다', (
+      tester,
+    ) async {
+      _phoneSize(tester, logical: const Size(360, 640));
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final f = (await tester.runAsync(() => _flowAt(toCard: false)))!;
+      await tester.pumpWidget(ScreenGuideApp(flow: f));
+      await tester.pumpAndSettle();
+      expect(find.text(GuideStepScreen.mismatchLabel), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final scale in [1.5, 2.0]) {
     testWidgets('작은 화면 360×640, 글씨 $scale배: 카드 화면이 넘치지 않는다', (tester) async {

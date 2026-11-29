@@ -82,7 +82,8 @@ class GuideFlow extends ChangeNotifier {
   /// 가져온 사진 (앱 복사본). 세션이 끝날 때 [InputCleanup.release]로 지운다.
   PickedImage? picked;
 
-  /// 첫 분석 결과 (RG)
+  /// 지금 사진의 분석 결과 (RG). 사진을 놓거나 새로 받으면 같이 비운다 — 결과는 그 사진의 것.
+  /// 화면 올리기로 사진을 바꾸면 올린 사진의 결과가 된다 (한 번에 한 장, C01).
   AnalysisResult? result;
 
   /// 고른 기능과 현재 단계
@@ -392,11 +393,7 @@ class GuideFlow extends ChangeNotifier {
       await _releasePicked();
       final img = await _gallery.use(id);
       if (!img.ok) return _onPickFailed(img.status, InputKind.gallery);
-      picked = img;
-      // 새 사진을 받았으니 앞 사진의 분석 결과·오류 값은 버린다 (카메라 _takePhoto와 같다).
-      // 오류 화면 E에서 갤러리로 와도 옛 오류 값이 안내 단계까지 남지 않게 (6-5 전수 탐색에서 찾음)
-      result = null;
-      error = null;
+      _receive(img);
       _go(ScreenId.gr, FlowState.picked);
     } finally {
       _capturing = false;
@@ -450,12 +447,24 @@ class GuideFlow extends ChangeNotifier {
       final img = await _camera.takePhoto();
       if (!img.ok) return _onPickFailed(img.status, InputKind.camera);
       await _releasePicked();
-      picked = img;
-      result = null;
-      error = null;
+      _receive(img);
       _go(ScreenId.cr, FlowState.picked);
     } finally {
       _capturing = false;
+    }
+  }
+
+  /// 새 사진을 받았다 (갤러리 "사용"·카메라 촬영 두 곳이 같이 쓴다). 앞 사진 복사본은 부르기 전에 지운다.
+  /// - 앞 사진의 분석 결과·오류 값은 버린다: E에서 다시 받아도 옛 오류 값이 안내 단계까지 남지 않게 (6-5 전수 탐색에서 찾음)
+  /// - 올리는 중이 아니면 고른 기능·단계 번호도 버린다: 기능을 유지하는 길은 "화면 올리기" 하나뿐이다
+  ///   (시스템설계 3-6, 6-4c). 남겨 두면 지금은 덮여 보이지 않지만 "무엇을 남기나"가 흐려진다.
+  void _receive(PickedImage img) {
+    picked = img;
+    result = null;
+    error = null;
+    if (!_uploading) {
+      action = null;
+      step = 0;
     }
   }
 
@@ -679,6 +688,7 @@ class GuideFlow extends ChangeNotifier {
         stepInstructions: [for (final s in a.steps) s.instruction],
         input: picked?.input ?? input ?? InputKind.gallery,
         createdAt: at,
+        // 지금 사진의 후보 유형 이름만 (화면을 올렸으면 올린 사진 것, 공유 준비와 같다)
         piiTypes: [
           for (final p in result?.pii ?? const <PiiCandidate>[]) p.type,
         ],
@@ -696,7 +706,9 @@ class GuideFlow extends ChangeNotifier {
     final ShareDraft? d;
     switch (screen) {
       case ScreenId.done:
-        // 마무리: 이번 세션의 기능과 첫 분석의 후보 (유형 + 가린 값)
+        // 마무리: 이번 세션의 기능과 **지금 사진**의 후보 (유형 + 가린 값).
+        // 화면을 올렸으면 올린 사진의 후보다 — 앞 사진은 지웠고(C01), 공유하는 것은 글뿐이라
+        // 확인 화면은 "이 화면에는 후보 N건" 알리는 화면이다 (검토 결론 5장, 6-4c 문서 점검)
         final a = action;
         d = a == null
             ? null

@@ -8,7 +8,7 @@ import 'package:screen_guide/shared/theme/app_tokens.dart';
 
 /// D1~D5 · 단계별 안내 (Figma 15:233 ~ 15:257)
 ///
-/// 위쪽 진행 막대(n/N), 목표 UI 인디고 테두리, 안내 카드(#EFEEFF), "다음 단계" / "화면이 달라요 · 다시 분석".
+/// 위쪽 진행 막대(n/N), 목표 UI 인디고 테두리, 안내 카드(#EFEEFF), "다음 단계" / "화면이 달라요 · 화면 올려서 짚어 보기".
 /// 단계가 바뀌면 카드가 옆으로 넘어간다 (설계 6.2: 흐름은 애니메이션을 기다리지 않음).
 ///
 /// 다른 화면의 단계(`flow.stepOnOtherScreen`)는 사진 대신 "다른 화면" 안내 칸을 그리고,
@@ -22,8 +22,9 @@ class GuideStepScreen extends StatelessWidget {
   static const otherScreenTitle = '이 단계는 다른 화면에서 해요';
   static const otherScreenBody = '휴대폰에서 아래 안내를 따라 해 주세요. 막히면 그 화면을 올려 주세요.';
 
-  /// 보조 버튼 문구: 같은 화면 / 다른 화면
-  static const mismatchLabel = '화면이 달라요 · 다시 분석';
+  /// 보조 버튼 문구: 같은 화면 / 다른 화면. 둘 다 같은 `guideMismatch`(새 화면을 받아 맞추기, 검토 결론 4-2 3번).
+  /// 같은 화면 쪽은 시스템설계 3-6의 이름 — Figma·기능 개념 정리의 "다시 분석"은 4-2 전 동작이라 바꿈 (figma.md 9번, 6-4c).
+  static const mismatchLabel = '화면이 달라요 · 화면 올려서 짚어 보기';
   static const uploadLabel = '이 화면 올려서 짚어 보기';
 
   @override
