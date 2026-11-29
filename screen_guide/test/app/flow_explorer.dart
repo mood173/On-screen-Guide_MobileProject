@@ -1,7 +1,8 @@
 // 흐름 전수 탐색 도구 — 시험 파일들이 같이 쓴다 (파일 이름에 _test가 없어 혼자 돌지 않는다).
 // 쓰는 곳: share_paths_test.dart(4.2 5번 "확인 화면 없이 공유되는 길 0개"),
 //          copy_paths_test.dart(4.2 7번 "홈으로 돌아온 뒤 복사본 0개"),
-//          call_timing_test.dart(4.2 7번 호출 시점 표 — "저장은 마무리에서만").
+//          call_timing_test.dart(4.2 7번 호출 시점 표 — "저장은 마무리에서만"),
+//          guide_paths_test.dart(4.2 6번 6-5 다른 화면의 단계), upload_paths_test.dart(6-4d 화면 올리기).
 //
 // 방법: 홈에서 시작해 흐름이 갈 수 있는 상태를 **모두** 찾아간다 (너비 우선 탐색).
 // - 상태 = 화면 + 흐름의 몇 가지 값 (아래 key). 같은 상태는 한 번만 펼친다 → 끝이 있다.
@@ -77,6 +78,52 @@ class CountingHistory extends InMemoryHistoryRepository {
   }
 }
 
+/// 가짜 갤러리: [accessThen]·[useThen]을 주면 **첫 번째**는 성공하고 그다음부터 그 결과가 된다 (6-4d).
+/// 늘 같은 결과만 내면 "첫 사진으로 안내를 시작하고, 올릴 때 실패"하는 길이 생기지 않는다
+/// (6-4d 점검: 갤러리 "사용"이 늘 실패하면 갤러리로는 안내를 시작조차 못 해 올리는 중 E에 한 번도 안 갔다).
+/// 다른 팀원 파일(fake_input.dart)은 그대로 두고 시험 쪽에서 물려받는다.
+class ThenGallery extends FakeGalleryInput {
+  ThenGallery({
+    required super.files,
+    super.access,
+    super.useStatus,
+    this.accessThen,
+    this.useThen,
+  }) : super(loadThumbnail: noThumbnail);
+
+  final PickStatus? accessThen;
+  final PickStatus? useThen;
+  var accessCalls = 0;
+
+  @override
+  Future<PickStatus> requestAccess() {
+    // 두 번째 권한 확인부터 바꾼다 (첫 번째 뒤에 바로 바꾸면 이어지는 목록 읽기가 비어 버린다)
+    if (accessCalls++ >= 1 && accessThen != null) access = accessThen!;
+    return super.requestAccess();
+  }
+
+  @override
+  Future<PickedImage> use(String id) async {
+    final r = await super.use(id);
+    if (r.ok && useThen != null) useStatus = useThen!;
+    return r;
+  }
+}
+
+/// 가짜 카메라: [then]을 주면 첫 촬영은 성공하고 그다음부터 그 결과가 된다 (6-4d, [ThenGallery]와 같은 까닭).
+class ThenCamera extends FakeCameraInput {
+  ThenCamera({required super.files, super.status, this.then});
+
+  final PickStatus? then;
+
+  @override
+  Future<PickedImage> takePhoto() async {
+    final r = await super.takePhoto();
+    if (r.ok && then != null) status = then!;
+    return r;
+  }
+}
+
 /// 되살린 흐름 하나와 거기 끼운 가짜들 (시험이 들여다본다)
 class Run {
   Run(
@@ -85,11 +132,17 @@ class Run {
     this.history,
     this.copies, {
     required this.savesAtLastHome,
+    required this.gallery,
+    required this.camera,
   });
   final GuideFlow flow;
   final FakeSharer sharer;
   final CountingHistory history;
   final CopyLedger copies;
+
+  /// 끼운 가짜 입력 (처음 한 번만 성공하는 조건이면 지금 어떤 결과를 낼지가 상태의 일부다)
+  final ThenGallery gallery;
+  final ThenCamera camera;
 
   /// 마지막으로 홈(H)에 있었을 때까지 저장이 불린 횟수.
   /// `history.saves`에서 이것을 빼면 "이번 안내(홈을 떠난 뒤)"에 저장한 횟수다.
@@ -110,6 +163,8 @@ class Step {
     required this.releasedBefore,
     required this.savesBefore,
     required this.savesThisSessionBefore,
+    required this.uploadingBefore,
+    required this.uploadNotReceivedBefore,
   });
 
   /// 홈에서 이 버튼까지 누른 순서 (마지막이 방금 누른 버튼)
@@ -142,6 +197,12 @@ class Step {
   /// 누르기 직전까지 이번 안내(홈을 떠난 뒤)에서 저장이 불린 횟수
   final int savesThisSessionBefore;
 
+  /// 누르기 직전에 "화면 올리기" 중이었나 (6-4d: 올려서 맞춘 길을 센다)
+  final bool uploadingBefore;
+
+  /// 누르기 직전에 "올리기를 시작한 사진 그대로"였나 (6-4d Ⓙ: 목록에서 뒤로 단계로 가도 되는가)
+  final bool uploadNotReceivedBefore;
+
   /// 이 한 번에 지운 복사본들
   List<String> get releasedNow => run.copies.released.sublist(releasedBefore);
 }
@@ -158,6 +219,10 @@ Future<ExploreReport> explore({
   PickStatus galleryAccess = PickStatus.ok,
   PickStatus galleryUse = PickStatus.ok, // 갤러리 "사용"(한 장을 복사본으로)의 결과
   PickStatus cameraStatus = PickStatus.ok,
+  // 처음 한 번은 성공, 그다음부터 이 결과 (6-4d: 올리는 중 E·DENY 길을 만들려고)
+  PickStatus? galleryAccessThen,
+  PickStatus? galleryUseThen,
+  PickStatus? cameraThen,
   ErrorCode? analyzeFails,
   GuidanceRepository?
   guidance, // 기능 맵. 안 주면 데모 맵 (두 화면 기능은 two_screen_guidance.dart, 6-5)
@@ -172,17 +237,24 @@ Future<ExploreReport> explore({
     final copies = CopyLedger();
     final sharer = FakeSharer();
     final history = CountingHistory();
+    final gallery = ThenGallery(
+      files: copies,
+      access: galleryAccess,
+      useStatus: galleryUse,
+      accessThen: galleryAccessThen,
+      useThen: galleryUseThen,
+    );
+    final camera = ThenCamera(
+      files: copies,
+      status: cameraStatus,
+      then: cameraThen,
+    );
     final f = testFlow(
       files: copies,
       sharer: sharer,
       history: history,
-      gallery: FakeGalleryInput(
-        files: copies,
-        access: galleryAccess,
-        useStatus: galleryUse,
-        loadThumbnail: noThumbnail,
-      ),
-      camera: FakeCameraInput(files: copies, status: cameraStatus),
+      gallery: gallery,
+      camera: camera,
       analyzer: FakeAnalyzer(delay: Duration.zero, failWith: analyzeFails),
       guidance: guidance,
     );
@@ -191,7 +263,15 @@ Future<ExploreReport> explore({
       await f.dispatch(id, arg);
       if (f.screen == ScreenId.h) savesAtLastHome = history.saves;
     }
-    return Run(f, sharer, history, copies, savesAtLastHome: savesAtLastHome);
+    return Run(
+      f,
+      sharer,
+      history,
+      copies,
+      savesAtLastHome: savesAtLastHome,
+      gallery: gallery,
+      camera: camera,
+    );
   }
 
   /// 지금 상태에서 눌러 볼 버튼들 (인자가 있는 버튼은 고를 수 있는 값마다)
@@ -216,6 +296,10 @@ Future<ExploreReport> explore({
   /// (7-3 점검에서 발견: 기본 조건 344 → 369개, 공유 시험이 보낸 길 11 → 16번).
   /// 0·1·"2 이상"으로만 나눈다: 저장 잠금이 고장 나면 수가 끝없이 늘어 탐색이 끝나지 않으므로
   /// (2 이상이면 이미 규칙 위반이라 더 나눌 필요가 없다).
+  /// 올리는 중인지와 "올리기를 시작한 사진 그대로인가"도 넣는다 (6-4d). 평소 목록(G, 뒤로 → 홈)과
+  /// 올리는 중 목록(G, 뒤로 → 보던 단계)은 뒤로 가는 곳이 다른 **다른 상태**이고, 같은 샘플을 다시 받은 목록(경로 같음)과
+  /// 받기 전 목록도 그렇다 — 이 값이 없으면 하나로 합쳐 먼저 온 쪽만 펼친다 (데모 기본 414 → 450, 올리는 중 목록 184 → 208번).
+  /// 다만 6-4d 실험 기준으로 이 값이 있어야만 잡히는 알려진 버그는 없다 (6-4a 재점검 버그 B1은 값을 빼도 upload_paths_test의 Ⓙ가 잡는다).
   Future<String> key(Run r) async {
     final f = r.flow;
     return [
@@ -234,6 +318,14 @@ Future<ExploreReport> explore({
       f.historyItems.length,
       f.deniedInput?.name,
       r.savesThisSession.clamp(0, 2),
+      f.uploading,
+      f.uploadNotReceived,
+      // 가짜 입력이 다음에 낼 결과 (처음 한 번만 성공하는 조건에서는 같은 화면이라도 다음이 다르다)
+      r.gallery.access.name,
+      r.gallery.useStatus.name,
+      // 권한 확인 횟수는 "두 번째부터 바꾸는" 조건에서만 다음을 바꾼다 — 다른 조건의 상태 수는 그대로 두려고
+      if (r.gallery.accessThen != null) r.gallery.accessCalls.clamp(0, 1),
+      r.camera.status.name,
     ].join('|');
   }
 
@@ -257,6 +349,8 @@ Future<ExploreReport> explore({
       final releasedBefore = g.copies.released.length;
       final savesBefore = g.history.saves;
       final savesThisSessionBefore = g.savesThisSession;
+      final uploadingBefore = g.flow.uploading;
+      final uploadNotReceivedBefore = g.flow.uploadNotReceived;
       await g.flow.dispatch(press.$1, press.$2);
       final next = [...path, press];
       onStep(
@@ -269,6 +363,8 @@ Future<ExploreReport> explore({
           releasedBefore: releasedBefore,
           savesBefore: savesBefore,
           savesThisSessionBefore: savesThisSessionBefore,
+          uploadingBefore: uploadingBefore,
+          uploadNotReceivedBefore: uploadNotReceivedBefore,
         ),
       );
       if (!seen.contains(await key(g))) queue.add(next);

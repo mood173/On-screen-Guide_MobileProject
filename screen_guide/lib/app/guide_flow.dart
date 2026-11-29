@@ -626,6 +626,11 @@ class GuideFlow extends ChangeNotifier {
   bool get _uploadNotReceived =>
       _uploading && picked != null && identical(picked, _uploadFrom);
 
+  /// 시험만 읽는다: 전수 탐색이 "올리기를 시작한 사진 그대로인가"를 상태 열쇠에 넣는다 (6-4d).
+  /// 사진 경로만으로는 같은 샘플을 다시 받은 경우(경로 같음, 객체 다름)를 가르지 못한다.
+  @visibleForTesting
+  bool get uploadNotReceived => _uploadNotReceived;
+
   /// 현재 단계의 selector로 대상을 찾는다. 찾으면 D(step) 화면, 못 찾으면 E(NO_TARGET).
   /// 단계가 지금 사진과 다른 화면이면 찾지 않고 D(step)에서 글 안내 카드로 (6-2, 검토 결론 4-2 2번 표).
   Future<void> _locate() async {
