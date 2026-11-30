@@ -20,6 +20,7 @@ import 'package:screen_guide/shared/contracts/error_code.dart';
 import 'package:screen_guide/shared/contracts/flow_state.dart';
 import 'package:screen_guide/shared/contracts/screen_id.dart';
 import 'package:screen_guide/shared/share_text.dart';
+import 'package:screen_guide/shared/step_match.dart';
 
 /// 흐름 입구 (시스템설계_최종 6-2).
 ///
@@ -81,7 +82,8 @@ class GuideFlow extends ChangeNotifier {
   /// 가져온 사진 (앱 복사본). 세션이 끝날 때 [InputCleanup.release]로 지운다.
   PickedImage? picked;
 
-  /// 첫 분석 결과 (RG)
+  /// 지금 사진의 분석 결과 (RG). 사진을 놓거나 새로 받으면 같이 비운다 — 결과는 그 사진의 것.
+  /// 화면 올리기로 사진을 바꾸면 올린 사진의 결과가 된다 (한 번에 한 장, C01).
   AnalysisResult? result;
 
   /// 고른 기능과 현재 단계
@@ -134,6 +136,19 @@ class GuideFlow extends ChangeNotifier {
   bool get sharing => _sharing;
   bool _sharing = false;
 
+  /// 안내 중 "화면 올리기"로 새 사진을 받는 중 (6-4, 검토 결론 4-2 3번, 시스템설계 3-6 "기능을 유지한 채 입력만 다시").
+  /// 고른 기능·단계 번호는 그대로 둔다.
+  /// 켜는 곳: `guideMismatch`([_startUpload]) 한 곳.
+  /// 끄는 곳(모두 [_endUpload]): 올리기를 취소하거나 입력 쪽 예외로 단계 화면에 그대로일 때, 받기 전 목록에서 뒤로,
+  /// 다른 기능을 고를 때([_startGuide]), 홈([_reset]), 올린 사진을 단계에 맞췄을 때([_matchUploaded]).
+  bool get uploading => _uploading;
+  bool _uploading = false;
+
+  /// 올리기를 시작할 때 보던 사진. 목록(G)에서 뒤로 갈 때 "아직 새 사진을 받기 전인가"를 이 사진과 **같은 것인지**로 본다.
+  /// 분석 결과(`result`)로 보면 안 된다: 새 사진을 분석하면 결과가 다시 생겨 "받기 전"으로 잘못 읽힌다
+  /// (6-4a 재점검: 새 사진 분석 → RG → 뒤로 ×3 → G → 뒤로가 맞추기 없이 단계로 갔음).
+  PickedImage? _uploadFrom;
+
   /// 권한이 거부된 입력 방식 (협업규격 3.4 "거부된 입력 방식을 세션에 기록", 3.6 세션 값).
   /// 권한 안내 화면(DENY)이 이 값을 보고 "설정 열기"와 "다른 방법으로 대신하기"를 고른다.
   InputKind? get deniedInput => _deniedInput;
@@ -165,6 +180,15 @@ class GuideFlow extends ChangeNotifier {
 
   int get totalSteps => action?.steps.length ?? 0;
   GuideStep? get currentStep => action?.steps[step];
+
+  /// 지금 단계가 **지금 사진과 다른 화면**의 단계인가 (검토 결론 4-2·4-3 "화면 필요", 협업규격 3.4).
+  /// 그렇다면 사진에서 찾지 않고 글 안내 카드로 보여 준다 — 오류가 아니다.
+  /// 따로 저장하지 않고 단계의 화면 ID와 사진의 분석 결과 화면 ID로 그때그때 계산한다 (지울 값이 없다).
+  bool get stepOnOtherScreen {
+    final s = currentStep;
+    final shown = result?.screenId;
+    return s != null && shown != null && s.screenId != shown;
+  }
 
   // ───────────── 준비 단계 (앱 시작) ─────────────
 
@@ -297,7 +321,7 @@ class GuideFlow extends ChangeNotifier {
           await _locate();
         }
       case ActionId.guideMismatch:
-        await _locate(); // 같은 기능 ID를 유지한 채 현재 화면을 다시 분석
+        await _startUpload(); // 같은 기능을 유지한 채 새 화면을 받는다 (6-4)
       case ActionId.navBack:
         await _back();
       case ActionId.navHome:
@@ -339,6 +363,7 @@ class GuideFlow extends ChangeNotifier {
     input = InputKind.gallery;
     _capturing = true;
     try {
+      await _releaseIfRecovering();
       final access = await _gallery.requestAccess();
       if (access != PickStatus.ok) {
         return _onPickFailed(access, InputKind.gallery);
@@ -368,7 +393,7 @@ class GuideFlow extends ChangeNotifier {
       await _releasePicked();
       final img = await _gallery.use(id);
       if (!img.ok) return _onPickFailed(img.status, InputKind.gallery);
-      picked = img;
+      _receive(img);
       _go(ScreenId.gr, FlowState.picked);
     } finally {
       _capturing = false;
@@ -413,18 +438,33 @@ class GuideFlow extends ChangeNotifier {
 
   /// 기기 기본 카메라로 한 장 찍는다 (13장 X2: 앱 안 카메라 화면 없음).
   /// 앞 사진은 **새 사진을 받은 뒤에** 지운다. 취소하면 앞 사진이 그대로 남아 지금 화면(CR 등)을 계속 그릴 수 있다.
+  /// 단, 복구 단계(E·DENY)에서는 누르는 순간 지운다 ([_releaseIfRecovering]). 잠금을 켠 **뒤에** 불러야
+  /// 기다리는 사이 연타가 들어오지 않는다.
   Future<void> _takePhoto() async {
     _capturing = true;
     try {
+      await _releaseIfRecovering();
       final img = await _camera.takePhoto();
       if (!img.ok) return _onPickFailed(img.status, InputKind.camera);
       await _releasePicked();
-      picked = img;
-      result = null;
-      error = null;
+      _receive(img);
       _go(ScreenId.cr, FlowState.picked);
     } finally {
       _capturing = false;
+    }
+  }
+
+  /// 새 사진을 받았다 (갤러리 "사용"·카메라 촬영 두 곳이 같이 쓴다). 앞 사진 복사본은 부르기 전에 지운다.
+  /// - 앞 사진의 분석 결과·오류 값은 버린다: E에서 다시 받아도 옛 오류 값이 안내 단계까지 남지 않게 (6-5 전수 탐색에서 찾음)
+  /// - 올리는 중이 아니면 고른 기능·단계 번호도 버린다: 기능을 유지하는 길은 "화면 올리기" 하나뿐이다
+  ///   (시스템설계 3-6, 6-4c). 남겨 두면 지금은 덮여 보이지 않지만 "무엇을 남기나"가 흐려진다.
+  void _receive(PickedImage img) {
+    picked = img;
+    result = null;
+    error = null;
+    if (!_uploading) {
+      action = null;
+      step = 0;
     }
   }
 
@@ -434,6 +474,7 @@ class GuideFlow extends ChangeNotifier {
       input == InputKind.camera ? camera : gallery;
 
   /// 다시 고르기: 카메라 세션이면 바로 다시 찍고, 갤러리면 지금 이미지의 복사본을 지우고 목록으로.
+  /// 카메라 세션의 복구 단계(E)에서는 [_takePhoto]가 잠금을 켠 뒤 먼저 지운다.
   Future<void> _retake() async {
     if (input == InputKind.camera) return _takePhoto();
     await _releasePicked();
@@ -447,10 +488,23 @@ class GuideFlow extends ChangeNotifier {
     }
   }
 
+  /// 앞 사진 복사본을 지운다. 분석 결과·테두리는 **그 사진의 것**이라 같이 놓는다:
+  /// 사진은 없는데 결과만 남으면 "앞 사진이 아직 있다"로 잘못 읽힌다
+  /// (6-4a 점검: 올리다 "사용" 실패 → E → 갤러리 → 뒤로가 사진 없는 단계 화면으로 갔음).
   Future<void> _releasePicked() async {
     final p = picked;
     picked = null;
+    result = null;
+    target = null;
     if (p != null) await _cleanup.release(p);
+  }
+
+  /// 오류 뒤 떠남: 복구 단계(E·DENY)에서 다시 고르는 **순간** 앞 복사본을 지운다
+  /// (시스템설계 10-1 "복구 단계에서 다시 고르거나 홈으로 가는 순간 지운다", 협업규격 3.4).
+  /// E·DENY는 사진을 그리지 않고 그 사진을 다시 쓰는 버튼도 없어서, 카메라를 취소해도 잃는 것이 없다.
+  /// 복구가 아닌 곳(CR의 다시 찍기 등)은 그대로 — 취소하면 앞 사진을 계속 그려야 한다 ([_takePhoto]).
+  Future<void> _releaseIfRecovering() async {
+    if (screen.stage == Stage.recover) await _releasePicked();
   }
 
   // ───────────── 분석 ─────────────
@@ -496,11 +550,36 @@ class GuideFlow extends ChangeNotifier {
     availableActions = await _guidance.actionsFor(r.screenId!);
     // 기다리는 사이 사용자가 취소했으면 결과 화면으로 끌고 가지 않는다 (E-5).
     if (screen.stage != Stage.analyze) return;
+    if (_uploading && await _matchUploaded(r.screenId!)) return;
+    // 평소: 결과 화면. 올리는 중인데 맞는 단계가 없으면(③) 같은 결과 화면에
+    // "이 기능의 화면이 아니에요" 칸과 [다시 올리기]가 붙는다 ([notThisFeature]).
     _go(
       _scene(gallery: ScreenId.rg, camera: ScreenId.rc),
       FlowState.identified,
     );
   }
+
+  /// 올린 사진을 고른 기능의 단계에 맞춘다 (6-4b, 검토 결론 4-2 3번 ①②③, 시스템설계 3-6).
+  /// 맞는 단계가 있으면(①②) 결과 화면을 건너뛰고 그 단계로 가서 테두리를 찾는다 → true.
+  /// 없으면(③) false — 올리기는 켜진 채 결과 화면으로 간다.
+  Future<bool> _matchUploaded(String screenId) async {
+    final k = matchStep(
+      [for (final s in action!.steps) s.screenId],
+      current: step,
+      screenId: screenId,
+    );
+    if (k == null) return false;
+    _endUpload();
+    step = k;
+    await _locate();
+    return true;
+  }
+
+  /// 결과 화면이 "이 기능의 화면이 아니에요"(검토 결론 4-2 ③)를 보일 때.
+  /// 올리는 중에 결과 화면에 있는 길은 맞추기가 실패한 경우([_analyzeFirst]) 하나뿐이다
+  /// — 맞으면 단계로 가고, 기능을 다시 고르면 올리기가 끝난다.
+  bool get notThisFeature =>
+      _uploading && (screen == ScreenId.rg || screen == ScreenId.rc);
 
   /// 분석 취소 → 확인 장면(GR / CR)으로. 요청 번호 버리기·타이머 정지는 _onExit(analyze)가 한다.
   void _cancel() {
@@ -509,16 +588,65 @@ class GuideFlow extends ChangeNotifier {
 
   // ───────────── 안내 ─────────────
   Future<void> _startGuide(GuideAction a) async {
+    _endUpload(); // 다른 기능(또는 같은 기능)을 처음부터 — 올리기는 끝 ("기능 다시 고르기", 4-2 ③)
     action = a;
     step = 0;
     await _locate();
   }
 
+  /// "이 화면 올려서 짚어 보기" · "화면이 달라요" (같은 길, 검토 결론 4-2 3번).
+  /// 기능·단계는 그대로 두고 세션의 입력 방식으로 새 사진만 받는다 (시스템설계 3-6 "세션이 입력 방식을 기억한다"):
+  /// 갤러리면 목록(G), 카메라면 권한 설명 없이 바로 촬영(11/14 결정 — 설명은 한 번이면 충분).
+  /// 앞 사진 복사본은 지금처럼 새 사진을 받을 때 지운다(갤러리 "사용"·카메라 촬영 뒤).
+  Future<void> _startUpload() async {
+    _uploading = true;
+    _uploadFrom = picked;
+    try {
+      if (input == InputKind.camera) {
+        await _takePhoto();
+      } else {
+        await _openGallery();
+      }
+    } finally {
+      // 카메라를 닫거나 권한 창을 취소해(또는 입력 쪽 예외로) 단계 화면에 그대로면 올리기도 끝 (켜진 채 남지 않게)
+      if (screen.stage == Stage.guide) _endUpload();
+    }
+  }
+
+  void _endUpload() {
+    _uploading = false;
+    // 정리용: 켤 때마다 새로 기억하므로 동작은 같지만, 지운 사진의 객체를 붙들고 있지 않게 (6-4a 재점검 B6)
+    _uploadFrom = null;
+  }
+
+  /// 올리는 중이고 아직 새 사진을 받기 전인가: 지금 사진이 올리기를 시작할 때 그 사진 **그대로**.
+  /// 사진은 늘 새 객체로 받으므로(갤러리 "사용"·카메라 촬영) 같은 객체인지([identical])로 본다.
+  /// `picked != null`은 지킴 줄: 지금 길로는 기억한 사진이 빈 값일 수 없지만, 둘 다 빈 값이면
+  /// identical(null, null)이 참이 되어 사진 없는 단계로 가므로 막아 둔다 (6-4a 재점검 B7).
+  bool get _uploadNotReceived =>
+      _uploading && picked != null && identical(picked, _uploadFrom);
+
+  /// 시험만 읽는다: 전수 탐색이 "올리기를 시작한 사진 그대로인가"를 상태 열쇠에 넣는다 (6-4d).
+  /// 사진 경로만으로는 같은 샘플을 다시 받은 경우(경로 같음, 객체 다름)를 가르지 못한다.
+  @visibleForTesting
+  bool get uploadNotReceived => _uploadNotReceived;
+
   /// 현재 단계의 selector로 대상을 찾는다. 찾으면 D(step) 화면, 못 찾으면 E(NO_TARGET).
+  /// 단계가 지금 사진과 다른 화면이면 찾지 않고 D(step)에서 글 안내 카드로 (6-2, 검토 결론 4-2 2번 표).
   Future<void> _locate() async {
     final s = currentStep;
     if (s == null) return;
     _go(_stepScreen(step), FlowState.guiding);
+    if (stepOnOtherScreen) {
+      // 찾는 중에 "뒤로"로 이 카드에 오면 앞 단계의 분석이 아직 기다리는 중이다.
+      // 요청 번호를 버려야 늦게 온 응답이 카드를 덮지 않는다 (계약 v1 결정 3, _onExit(analyze)와 같은 방식).
+      _pendingId = null;
+      _slowTimer?.cancel();
+      slow = false;
+      target = null;
+      locating = false;
+      return;
+    }
     target = null;
     locating = true;
     notifyListeners();
@@ -529,8 +657,10 @@ class GuideFlow extends ChangeNotifier {
         selector: s.selector,
       ),
     );
-    locating = false;
+    // 버려진 요청(null)이면 아무것도 건드리지 않는다: 그 사이 새 요청이 찾는 중일 수 있다.
+    // 요청을 버린 곳(뒤로·카드·홈·예외 처리)이 찾는 중 표시를 스스로 끈다.
     if (r == null) return;
+    locating = false;
     if (!r.ok) return _fail(r.errorCode ?? ErrorCode.analysisFailed);
     if (r.target == null) return _fail(ErrorCode.noTarget);
     target = r.target;
@@ -563,6 +693,7 @@ class GuideFlow extends ChangeNotifier {
         stepInstructions: [for (final s in a.steps) s.instruction],
         input: picked?.input ?? input ?? InputKind.gallery,
         createdAt: at,
+        // 지금 사진의 후보 유형 이름만 (화면을 올렸으면 올린 사진 것, 공유 준비와 같다)
         piiTypes: [
           for (final p in result?.pii ?? const <PiiCandidate>[]) p.type,
         ],
@@ -580,7 +711,9 @@ class GuideFlow extends ChangeNotifier {
     final ShareDraft? d;
     switch (screen) {
       case ScreenId.done:
-        // 마무리: 이번 세션의 기능과 첫 분석의 후보 (유형 + 가린 값)
+        // 마무리: 이번 세션의 기능과 **지금 사진**의 후보 (유형 + 가린 값).
+        // 화면을 올렸으면 올린 사진의 후보다 — 앞 사진은 지웠고(C01), 공유하는 것은 글뿐이라
+        // 확인 화면은 "이 화면에는 후보 N건" 알리는 화면이다 (검토 결론 5장, 6-4c 문서 점검)
         final a = action;
         d = a == null
             ? null
@@ -740,7 +873,14 @@ class GuideFlow extends ChangeNotifier {
   Future<void> _back() async {
     switch (screen) {
       case ScreenId.g:
-        await _reset();
+        // 올리는 중이고 아직 새 사진을 받기 전이면(앞 사진·분석 결과가 그대로) 보던 단계로 (6-4 ㉡).
+        // 새 사진을 받은 뒤에는 그 사진으로 맞추기(6-4b)를 거쳐야 하므로 단계로 바로 가지 않고 평소처럼 홈으로.
+        if (_uploadNotReceived) {
+          _endUpload();
+          await _locate();
+        } else {
+          await _reset();
+        }
       case ScreenId.gs:
         selectedId = null;
         _go(ScreenId.g, FlowState.idle);
@@ -807,6 +947,7 @@ class GuideFlow extends ChangeNotifier {
     slow = false;
     _shareConfirmed = false;
     _historySaved = false;
+    _endUpload();
     _failedStage = null;
     _deniedInput = null;
     _go(ScreenId.h, FlowState.idle);
@@ -893,4 +1034,3 @@ class GuideFlow extends ChangeNotifier {
     super.dispose();
   }
 }
-
