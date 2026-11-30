@@ -141,7 +141,8 @@
 - **PR 전에 지형주가 할 것**: 작업 기록 두 개(`ai_log/2026-11-27_호출시점.md`, `ai_log/2026-11-27_다른화면단계.md`)의 3번 표 "내 판단" 칸 채우기 — 리뷰하는 사람이 "이상함"이 고쳐졌는지 본다(역할설계 7-4)
 - PR: 7번·6번을 이 브랜치 하나로 (push·PR은 허락 뒤, gh 없음 → 웹에서). PR 설명에 넣을 것: `최종_호출시점.md`·`최종_다른화면단계.md`와 작업 기록 두 경로(7-4), 새 파일 `lib/shared/step_match.dart`(협업규격 2장 폴더 표에 이름 없음), 흐름의 시험 전용 창구 `uploadNotReceived`, 탐색 도구가 팀원 파일 `fake_input.dart`를 물려받는 `ThenGallery`·`ThenCamera`, 위의 7번 항목(7-0이 #9 충돌 풀이를 되돌림 등)
 - PR 설명에 한 줄 더: 단계 맞추기 함수는 일정_현실검토 3-1이 강민준에게 옮기자고 제안했던 일인데, 협업규격 3.4 끝·4.2 6번대로 지형주가 만들었다(강민준이 그 제안을 기억하고 있을 수 있음)
-- 팀(강민준·최정혁): **진짜 앱 맵에 두 화면 기능**(협업규격 5장 11/15 줄 "적어도 하나는 화면 두 개 이상에 걸치는 기능") — 없으면 시연 영상에서 6번이 빠진다
+- 진짜 앱 맵의 두 화면 기능(협업규격 5장 11/15 줄 "적어도 하나는 화면 두 개 이상에 걸치는 기능"): main에는 아직 없다. 강민준 `analysis` 브랜치(11/29 올라옴, 아직 안 합쳐짐)의 진짜 설정 앱 맵 `features/guidance_map/data/settings_guidance.dart`에 여러 화면 기능 3개(글자 크기: 홈 → 디스플레이 → 글꼴 크기, 앱 알림: 홈 → 알림, 절전: 홈 → 배터리) → 합쳐지면 진짜 분석기로 에뮬레이터 확인(시연 영상 전에)
+- PR 설명에 더: 11/29 `origin/analysis`와 겹치는 것 — ① `features/guide/domain/align_step.dart` `alignStep`이 이 PR의 `lib/shared/step_match.dart` `matchStep`과 같은 규칙(흐름은 `matchStep`을 씀, 범위 밖 처리만 다름: 0..n / 0..n−1) — 어느 쪽을 남길지 리뷰 때 정하기 ② `features/share/domain/share_text.dart` `buildShareText`가 main에 이미 있는 `shared/share_text.dart`(5번)와 같은 함수 ③ `shared/cells/screen_image.dart` 원본 크기 0 처리를 두 브랜치가 다른 모양으로 고침(이 PR 7-0, analysis 3e73fcd) → 나중에 합치는 쪽에서 충돌, 둘 다 맞는 고침이라 하나를 고르면 됨 ④ 복구 표(`features/guide/ui/recovery_table.dart`)를 강민준이 지형주 구역에 만듦 — README 지형주 "남은 것"의 복구 표, 이 PR은 `error_screen.dart`를 건드리지 않아 파일 충돌 없음
 - 4.2 8번(12/4)으로 넘긴 것: 글씨 2배 한글 낱말 가운데 줄바꿈("…올려 / 서 짚어 보기", 앱 전체), 단계 화면 글씨 1.5·2배에서 안내 카드가 첫 화면에서 버튼에 가려 잘림(밀면 보임, 6번 전부터), NFR-03 "안내 글자 최소 16pt"와 앱 글자 크기(설명 12~13) — 어느 글자까지인지 팀과
 - 시험 빈틈(기록만): 전수 탐색이 올리는 중 **분석 실패** 길은 안 감(같은 E 처리는 흐름 시험이 봄)
 - 에뮬레이터: 저장 공간이 모자라 전체 CPU용 디버그 빌드(218MB) 설치가 실패함 → `flutter build apk --debug --target-platform android-x64`. 에뮬레이터에 깔린 앱에는 6-4e 임시 맵이 들어 있음(다음 빌드로 사라짐)
