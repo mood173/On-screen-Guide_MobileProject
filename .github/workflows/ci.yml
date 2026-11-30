@@ -1,0 +1,80 @@
+# 화면길잡이 CI — 최정혁 (협업규격_최종 4.3 #9: analyze·test·JUnit 자동 실행)
+#
+# PR을 올리거나 main에 합칠 때마다 GitHub가 자동으로 돌린다. 결과는 PR 화면의 "Checks"에 보인다.
+# - flutter: 정적 분석(flutter analyze) + Dart 시험(flutter test)
+# - kotlin : Android 쪽 JUnit (GuideLogic 등, 기기 없이 도는 시험만)
+# 기기·에뮬레이터가 필요한 시험(androidTest, 실제 카메라·갤러리)은 여기서 돌리지 않는다.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch: # GitHub의 Actions 탭에서 손으로도 돌릴 수 있게
+
+concurrency:
+  # 같은 PR에 새 커밋이 오면 앞의 실행은 취소한다
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.47.9' # 팀 공통 (screen_guide/README.md "환경")
+
+jobs:
+  flutter:
+    name: Flutter analyze · test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: screen_guide
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      # 기록 DB 시험(sqflite_common_ffi)이 PC의 SQLite 라이브러리를 쓴다
+      - name: Install SQLite
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  kotlin:
+    name: Kotlin JUnit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: screen_guide
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: flutter pub get
+      # gradlew는 git에 없다(README). Gradle 설정만 만들어 wrapper를 생성하고,
+      # 그래도 없으면 debug 빌드를 한 번 해서 만든다
+      - run: flutter build apk --config-only
+      - run: test -x android/gradlew || flutter build apk --debug
+      - name: JUnit
+        working-directory: screen_guide/android
+        run: ./gradlew :app:testDebugUnitTest --stacktrace

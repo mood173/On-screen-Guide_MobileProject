@@ -20,6 +20,27 @@ class FeatureMap {
 
   static const supportedSchemaVersion = 1;
 
+  /// revision 끝의 날짜 `YYYY-MM-DD`(뒤에 `.n` 가능)로 어느 판이 새것인지 비교한다.
+  /// 예: `settings-2026-11-12` < `settings-2026-11-30` < `settings-2026-11-30.2`.
+  /// 날짜가 없는 revision은 날짜가 있는 것보다 오래된 것으로 보고, 둘 다 없으면 글자 순.
+  /// 그래서 revision은 **날짜가 커지게** 짓는다 (`schema_v1.json` 설명).
+  static int compareRevisions(String a, String b) {
+    final ka = _revisionKey(a), kb = _revisionKey(b);
+    if (ka == null && kb == null) return a.compareTo(b);
+    if (ka == null) return -1;
+    if (kb == null) return 1;
+    final byDate = ka.$1.compareTo(kb.$1);
+    return byDate != 0 ? byDate : ka.$2.compareTo(kb.$2);
+  }
+
+  static final _revisionDate = RegExp(r'(\d{4}-\d{2}-\d{2})(?:\.(\d+))?$');
+
+  static (String, int)? _revisionKey(String r) {
+    final m = _revisionDate.firstMatch(r);
+    if (m == null) return null;
+    return (m.group(1)!, int.parse(m.group(2) ?? '0'));
+  }
+
   /// JSON 글을 읽고 규칙을 확인한다. 하나라도 어기면 [FeatureMapException] — 맵 전체를 거부한다.
   static FeatureMap parse(String source) {
     final Object? j;

@@ -27,6 +27,7 @@ cd screen_guide
 flutter pub get
 flutter run                                     # 가짜 분석기(기본값)
 flutter run --dart-define=FAKE_ANALYZER=false   # 실제 Kotlin 분석기 (ML Kit 온디바이스)
+flutter run --dart-define=FAKE_ANALYZER=false --dart-define-from-file=firebase_config.json   # + Firebase 맵 갱신 (firebase_config.json은 git에 없음, 최정혁에게 받기)
 ```
 
 ## 시험
@@ -136,7 +137,7 @@ android/app/src/main/kotlin/com/screenguide/screen_guide/   ← 강민준
 | 담당 | 할 일 |
 |---|---|
 | 강민준 (분석·AI) | Kotlin 채널을 계약 형식으로 (`requestId`·`imagePath`·`guidance`·`target`, 응답 JSON, 오류는 본문·대문자), 맵은 요청으로 받기(`SAMPLE_MAPS` 삭제), 로그에서 인식 글자·가린 값 제거, 분석 규칙 A·B·C, 개인정보 유형 9개, 정규식 `` 결함, 실제 앱 기능 맵 내용. **JUnit은 `contract_fixtures/analyze/`를 읽어 시험** — 화면 ID가 `demo.settings`·`demo.chat`, 앵커가 바뀌었다. 지금 `FAKE_ANALYZER=false`로 돌리면 `NO_PATH`가 난다 |
-| 최정혁 (데이터·입출력) | **완료(PR #3)**: `CameraInput`(`PickerCameraInput`, image_picker)·`InputCleanup`(`FileInputCleanup`, app_settings)·`GalleryInput`(`MediaGalleryInput`, photo_manager — `FAKE_ANALYZER=false`일 때만)·기능 맵 스키마 v1과 `AssetGuidanceRepository`(앱에 든 JSON, 지금은 체험용 맵과 같은 내용), bootstrap 교체. **완료(PR 이번)**: `HistoryRepository`(`SqliteHistoryRepository`, sqflite)·`Sharer`(`SharePlusSharer`, share_plus). **남은 것**: 실제 앱 맵 탑재(내용은 강민준), (선택) MapUpdater Firebase, CI. 진짜 구현은 `test/ports/`의 공용 시험을 통과한 뒤 bootstrap의 자기 줄만 바꾼다. 설계: `docs/cijghk/데이터_입출력_설계.md` |
+| 최정혁 (데이터·입출력) | **완료**: `CameraInput`·`InputCleanup`·`GalleryInput`·기능 맵 스키마(PR #3), `HistoryRepository`·`Sharer`(PR #7), **실제 앱 맵(설정 앱) JSON 탑재·`MapUpdater`(Firebase Firestore)·CI(이번 PR)**. `FAKE_ANALYZER=false`면 실제 갤러리·설정 앱 맵·Firebase 갱신, 가짜 분석기면 샘플 갤러리·체험용 맵. 설계: `docs/cijghk/데이터_입출력_설계.md`, 기능별 설명: `docs/cijghk/완성본/` |
 | 지형주 (화면·흐름) | **완료**: 단계 설정표, 카메라 화면(CP·CR·CA·RC)·권한 안내(DENY) (PR #4), 좌표 변환 함수 `mapBox` (PR #6), 버튼 등록부, 기록·설정 화면, 공유 전 확인(P)·공유(SHARE), 공유 텍스트 함수 (PR #8), 호출 시점(오류 뒤 떠날 때 복사본 삭제, 복사본·호출 시점 전수 시험), 다른 화면의 단계(글 안내 카드·화면 올리기·단계 맞추기 — `feat/guide-steps`). **남은 것**: 복구 표, 진행 표시 5칸, (미룸) GuideSession |
 | 공통 | release 빌드 시 ML Kit가 코드 축소(R8)로 깨져 시작 즉시 종료됨 → proguard keep 규칙 필요. 11/13 팀 확인: `ShareOutcome` 세 값, `packageName` 빈 문자열, 의존 규칙 예외(화면 → `app/guide_flow.dart`) |
 

@@ -8,9 +8,16 @@ import 'port_contracts.dart';
 // 앱에 들어가는 맵 파일을 그대로 읽는다. 맵 내용을 바꾸면 이 시험이 먼저 확인한다.
 void main() {
   guidanceRepositoryContract(
-    '앱에 든 JSON 맵',
+    '앱에 든 JSON 맵 (체험용)',
     () => AssetGuidanceRepository(
       source: () => File(AssetGuidanceRepository.defaultAsset).readAsString(),
+    ),
+  );
+  guidanceRepositoryContract(
+    '앱에 든 JSON 맵 (설정 앱 실제 맵)',
+    () => AssetGuidanceRepository(
+      asset: AssetGuidanceRepository.settingsAsset,
+      source: () => File(AssetGuidanceRepository.settingsAsset).readAsString(),
     ),
   );
 }

@@ -9,6 +9,8 @@ import 'package:screen_guide/features/capture/data/media_gallery_input.dart';
 import 'package:screen_guide/features/capture/data/picker_camera_input.dart';
 import 'package:screen_guide/features/capture/domain/image_input.dart';
 import 'package:screen_guide/features/guidance_map/data/asset_guidance_repository.dart';
+import 'package:screen_guide/features/guidance_map/data/downloaded_map_store.dart';
+import 'package:screen_guide/features/guidance_map/data/remote_map_updater.dart';
 import 'package:screen_guide/features/guidance_map/data/fake_map_updater.dart';
 import 'package:screen_guide/features/guidance_map/domain/guidance.dart';
 import 'package:screen_guide/features/guidance_map/domain/map_updater.dart';
@@ -32,13 +34,13 @@ const bool useFakeAnalyzer = bool.fromEnvironment(
 /// | 포트 | 구현 담당 | 지금 | 진짜로 바꿀 때 |
 /// |---|---|---|---|
 /// | ScreenAnalyzer | 강민준 | FakeAnalyzer | MethodChannelAnalyzer (Kotlin 채널이 계약 v1 형식이 되면) |
-/// | GuidanceRepository | 최정혁 | **AssetGuidanceRepository** (앱에 든 JSON 맵, 지금은 체험용과 같은 내용) | 실제 앱 맵 내용으로 JSON 교체 (11/27) |
+/// | GuidanceRepository | 최정혁 | **AssetGuidanceRepository** — `FAKE_ANALYZER=false`면 설정 앱 실제 맵(`settings_v1.json`), 가짜 분석기면 체험용 맵(`sample_v1.json`) | — (실제 맵 탑재, 11/30) |
 /// | HistoryRepository | 최정혁 | **SqliteHistoryRepository** (앱 전용 DB 폴더의 SQLite) | — (교체함, 11/21) |
 /// | CameraInput | 최정혁 | **PickerCameraInput** (image_picker) | — (교체함, 11/12) |
 /// | InputCleanup | 최정혁 | **FileInputCleanup** (앱 복사본·image_picker 잔여 정리, app_settings) | — (교체함, 11/13) |
 /// | GalleryInput | 최정혁 | **MediaGalleryInput** (photo_manager) — `FAKE_ANALYZER=false`일 때만. 가짜 분석기 모드는 FakeGalleryInput(샘플) | 실제 분석기가 기본이 되면 항상 진짜 |
 /// | Sharer | 최정혁 | **SharePlusSharer** (시스템 공유 시트, 텍스트만) | — (교체함, 11/21) |
-/// | MapUpdater | 최정혁 | FakeMapUpdater | Firebase 구현 (선택) |
+/// | MapUpdater | 최정혁 | **RemoteMapUpdater** — `FAKE_ANALYZER=false`면 Firebase Firestore `feature_maps/latest`로 갱신(설정은 `--dart-define-from-file=firebase_config.json`), 가짜 분석기면 FakeMapUpdater | — (11/30) |
 class AppDependencies {
   const AppDependencies({
     required this.analyzer,
@@ -81,9 +83,18 @@ class AppDependencies {
 AppDependencies bootstrap({bool? fake}) {
   final useFake = fake ?? useFakeAnalyzer;
   final files = CacheImageFiles(); // 가짜 입력이 샘플을 앱 임시 폴더에 복사할 때 쓴다
+  // 최정혁: 실제 분석기면 설정 앱 실제 맵 + Firebase에서 맵 갱신, 가짜 분석기면 체험용 맵 + 갱신 없음
+  // (가짜 분석기의 샘플 정답은 체험용 화면 ID demo.* 기준이라 실제 맵으로는 체험 흐름이 돌지 않는다)
+  final mapStore = DownloadedMapStore();
+  final guidance = useFake
+      ? AssetGuidanceRepository()
+      : AssetGuidanceRepository(
+          asset: AssetGuidanceRepository.settingsAsset,
+          store: mapStore,
+        );
   return AppDependencies(
     analyzer: useFake ? FakeAnalyzer() : MethodChannelAnalyzer(), // 강민준
-    guidance: AssetGuidanceRepository(), // 최정혁: assets/feature_maps/ JSON 맵
+    guidance: guidance, // 최정혁 (위)
     history: SqliteHistoryRepository(), // 최정혁: 기록 로컬 DB (sqflite)
     // 최정혁: 실제 분석기면 기기 사진 보관함, 가짜 분석기면 체험용 샘플 갤러리
     // (가짜 분석기는 샘플 파일 이름으로 정답을 찾으므로 기기 사진으로는 체험 흐름이 돌지 않는다)
@@ -93,6 +104,8 @@ AppDependencies bootstrap({bool? fake}) {
     cameraInput: PickerCameraInput(), // 최정혁: image_picker (기기 기본 카메라)
     inputCleanup: FileInputCleanup(), // 최정혁: 앱 복사본·image_picker 잔여 정리, 설정 열기
     sharer: SharePlusSharer(), // 최정혁: 시스템 공유 시트 (share_plus)
-    mapUpdater: FakeMapUpdater(), // 최정혁: Firebase 구현으로 교체 (선택)
+    mapUpdater: useFake
+        ? FakeMapUpdater()
+        : RemoteMapUpdater(guidance: guidance, store: mapStore), // 최정혁
   );
 }

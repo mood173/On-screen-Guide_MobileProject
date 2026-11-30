@@ -42,3 +42,9 @@
 - 변경: `lib/features/history/data/sqlite_history_repository.dart`, `lib/features/share/data/share_plus_sharer.dart`(새 파일), `bootstrap.dart`(history·sharer 두 줄), `pubspec.yaml`(`sqflite`, `path`, `share_plus`, dev `sqflite_common_ffi`), 시험 4개 파일.
 - 검증: `flutter analyze` 0건, `flutter test` 199건 통과(Windows). Android 36 **에뮬레이터**에서 기록 저장·재시작 후 유지·삭제, 공유 시트 열림·닫음(`dismissed`)·앱 선택 확인. 실기기 확인은 하지 않았다.
 - 남은 것: `ai_log/2026-11-21_history-db.md`, `2026-11-21_sharer.md` 5장.
+
+### 2026-11-30 · 실제 앱 맵 탑재, MapUpdater(Firebase), CI (로컬 브랜치 `feat/real-map`)
+
+- 변경: `assets/feature_maps/settings_v1.json`(강민준 설정 앱 맵을 JSON으로), `guidance_map/data/`(`downloaded_map_store`, `map_release`, `firestore_map_release_source`, `remote_map_updater`, `asset_guidance_repository` 수정), `bootstrap.dart`(guidance·mapUpdater 줄), `pubspec.yaml`(`path_provider`, `crypto`, `firebase_core`, `cloud_firestore`), `firebase_release/`, `.github/workflows/ci.yml`, `screen_guide/.gitignore`, 시험 3개 파일.
+- 검증: `flutter analyze` 0건, `flutter test` 432건 통과. Firestore 문서를 REST로 확인(유형·해시·보안 규칙). Android 36 **에뮬레이터** 실제 모드: 앱 시작 때 Firestore에서 맵을 받아 저장, 실제 설정 앱 캡처에서 화면 인식·대상 찾기, 비행기 모드 재시작, 앱 업데이트 흉내(더 새 판 선택). 실기기·CI 실제 실행은 미확인.
+- 남은 것: `ai_log/2026-11-30_real-map-firebase-ci.md` 5장.
