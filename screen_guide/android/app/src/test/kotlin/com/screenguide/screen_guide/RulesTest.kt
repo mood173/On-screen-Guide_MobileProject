@@ -66,12 +66,32 @@ class RulesTest {
     @Test fun c_같은_글자가_둘_이상이면_대상을_고르지_않는다() {
         assertNull(findTarget(listOf(el("보내기"), el("보내기", 20)), "보내기"))
         assertEquals(MatchKind.EXACT, findTarget(listOf(el("보내기")), "보내기")?.match)
-        assertEquals(MatchKind.FUZZY, findTarget(listOf(el("보냬기")), "보내기")?.match)
+        assertNull("3자 이하는 한 글자 차이를 허용하지 않음", findTarget(listOf(el("보냬기")), "보내기"))
+        assertEquals(MatchKind.FUZZY, findTarget(listOf(el("알림 설장")), "알림 설정")?.match)
         assertNull("한 글자는 오인식 허용 안 함", findTarget(listOf(el("앱")), "압"))
     }
 
     @Test fun r3_정확_일치가_둘이면_한_글자_차이로_넘어가지_않는다() =
-        assertNull(findTarget(els("보내기", "보내기", "보냬기"), "보내기"))
+        assertNull(findTarget(els("알림 설정", "알림 설정", "알림 설장"), "알림 설정"))
+
+    // ---------- R3 fuzzy 길이 조건 (FUZZY_MIN_LENGTH = 4, 2026-11-12) ----------
+
+    @Test fun r3_앱_알림이_없을_때_제목_화살표_알림을_고르지_않는다() =
+        // 설정 앱 notif_2 캡처에서 발견한 경우: "←알림"과 "앱알림"은 길이 3, 한 글자 차이
+        assertNull(findTarget(els("← 알림", "개인 정보 보호", "알림 쿨다운"), "앱 알림"))
+
+    @Test fun r3_4자_이상_선택자는_한_글자_차이가_하나면_fuzzy() {
+        val t = findTarget(els("디스플레이 및 터치", "디스플레이 크기 및 텍스뜨"), "디스플레이 크기 및 텍스트")
+        assertEquals(MatchKind.FUZZY, t?.match); assertEquals(20, t?.element?.box?.top)
+    }
+
+    @Test fun r3_경계_3자는_null_4자는_fuzzy() {
+        assertEquals(4, FUZZY_MIN_LENGTH)
+        assertNull("3자", findTarget(els("배터라"), "배터리"))
+        assertEquals("4자", MatchKind.FUZZY, findTarget(els("절전 모뜨"), "절전 모드")?.match)
+        assertEquals("띄어쓰기는 세지 않는다 (norm 뒤 4자)", MatchKind.FUZZY, findTarget(els("알 림 설 장"), "알림 설정")?.match)
+        assertNull("norm 뒤 3자 (띄어쓰기 포함 4글자)", findTarget(els("앱 알륌"), "앱 알림"))
+    }
 
     @Test fun r3_정확_일치가_하나면_한_글자_차이_요소가_있어도_exact() {
         val t = findTarget(els("보냬기", "보내기"), "보내기")
@@ -81,9 +101,9 @@ class RulesTest {
     @Test fun r3_띄어쓰기는_무시하고_정확_일치() =
         assertEquals(MatchKind.EXACT, findTarget(els("알림설정"), "알림 설정")?.match)
 
-    @Test fun r3_한_글자_차이가_둘이면_null() = assertNull(findTarget(els("보냬기", "보내지"), "보내기"))
+    @Test fun r3_한_글자_차이가_둘이면_null() = assertNull(findTarget(els("알림 설장", "알림 셜정"), "알림 설정"))
 
-    @Test fun r3_길이가_다르면_fuzzy_아님() = assertNull(findTarget(els("보내기기"), "보내기"))
+    @Test fun r3_길이가_다르면_fuzzy_아님() = assertNull(findTarget(els("알림 설정들"), "알림 설정"))
 
     // ---------- R4: 앞뒤가 숫자가 아님 (유형별 맞는 예·틀린 예) ----------
     // 계좌 추정 정규식은 '숫자-숫자-숫자' 를 넓게 잡으므로, 다른 유형의 틀린 예가 계좌 추정으로 잡히는 것도 기대값에 적었다.

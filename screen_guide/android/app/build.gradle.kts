@@ -27,6 +27,17 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // 기기 계측 시험 (src/androidTest): 진짜 ML Kit로 분석기를 돌려 보는 확인용
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // 계측 시험이 읽는 이미지: 설정 앱 캡처(docs/MinJun/map_capture/settings)와 체험 샘플(assets/samples).
+    // 시험 APK에만 들어가고 앱 APK에는 들어가지 않는다.
+    sourceSets {
+        getByName("androidTest") {
+            assets.srcDir("../../../docs/MinJun/map_capture")
+            assets.srcDir("../../assets/samples")
+        }
     }
 
     buildTypes {
@@ -58,4 +69,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // contract_fixtures/analyze/*.json 을 읽는 ChannelCodecTest 용 (Android의 org.json은 단위 시험에서 동작하지 않음, N3)
     testImplementation("com.google.code.gson:gson:2.11.0")
+    // 계측 시험 (기기에서 실제 OCR·개체 추출·정규식 확인)
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

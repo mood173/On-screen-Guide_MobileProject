@@ -82,7 +82,12 @@ void main() {
         MatchKind.exact,
       );
       expect(
-        FakeAnalyzer.findTarget([el('보냬기')], '보내기')!.match,
+        FakeAnalyzer.findTarget([el('보냬기')], '보내기'),
+        isNull,
+        reason: '3자 이하는 한 글자 차이를 허용하지 않음',
+      );
+      expect(
+        FakeAnalyzer.findTarget([el('알림 설장')], '알림 설정')!.match,
         MatchKind.fuzzy,
       );
       expect(
@@ -95,12 +100,55 @@ void main() {
     test('C: 정확 일치가 둘이면 한 글자 차이 요소가 있어도 고르지 않는다 (Kotlin RulesTest와 같은 경우)', () {
       expect(
         FakeAnalyzer.findTarget([
-          el('보내기'),
-          el('보내기', 20),
-          el('보냬기', 40),
-        ], '보내기'),
+          el('알림 설정'),
+          el('알림 설정', 20),
+          el('알림 설장', 40),
+        ], '알림 설정'),
         isNull,
       );
+    });
+
+    // fuzzy 길이 조건 (fuzzyMinLength = 4, 2026-11-12). Kotlin RulesTest.r3_* 와 같은 입력·기대값
+    test('C: 앱 알림이 없을 때 제목 "← 알림"을 고르지 않는다 (설정 앱 notif_2에서 발견)', () {
+      expect(
+        FakeAnalyzer.findTarget([
+          el('← 알림'),
+          el('개인 정보 보호', 20),
+          el('알림 쿨다운', 40),
+        ], '앱 알림'),
+        isNull,
+      );
+    });
+
+    test('C: 4자 이상 선택자는 한 글자 차이가 하나면 fuzzy', () {
+      final t = FakeAnalyzer.findTarget([
+        el('디스플레이 및 터치'),
+        el('디스플레이 크기 및 텍스뜨', 20),
+      ], '디스플레이 크기 및 텍스트');
+      expect(t!.match, MatchKind.fuzzy);
+      expect(t.box.top, 20);
+    });
+
+    test('C: 경계 — 3자는 null, 4자는 fuzzy (띄어쓰기는 세지 않는다)', () {
+      expect(FakeAnalyzer.fuzzyMinLength, 4);
+      expect(FakeAnalyzer.findTarget([el('배터라')], '배터리'), isNull);
+      expect(
+        FakeAnalyzer.findTarget([el('절전 모뜨')], '절전 모드')!.match,
+        MatchKind.fuzzy,
+      );
+      expect(
+        FakeAnalyzer.findTarget([el('알 림 설 장')], '알림 설정')!.match,
+        MatchKind.fuzzy,
+      );
+      expect(FakeAnalyzer.findTarget([el('앱 알륌')], '앱 알림'), isNull);
+    });
+
+    test('C: 다른 줄이 둘 이상 한 글자 차이면 null, 길이가 다르면 fuzzy 아님 (4자 선택자)', () {
+      expect(
+        FakeAnalyzer.findTarget([el('알림 설장'), el('알림 셜정', 20)], '알림 설정'),
+        isNull,
+      );
+      expect(FakeAnalyzer.findTarget([el('알림 설정들')], '알림 설정'), isNull);
     });
 
     test('샘플 정답의 개인정보 유형은 9개 값 중 하나', () async {

@@ -31,8 +31,13 @@ class GuideLogicTest {
     }
     @Test fun n01_정규화() = assertEquals("알림설정", norm("알림 설정"))
     @Test fun t01_정확일치() = assertEquals("설정", findTarget(els("설정", "알림"), "설정")?.element?.label)
-    @Test fun t02_OCR_오인식_한글자() = assertEquals("설장", findTarget(els("설장", "알림"), "설정")?.element?.label)
-    @Test fun t03_후보_2개_이상() = assertNull(findTarget(els("검샥", "감색"), "검색"))
+    // 2026-11-12: fuzzy는 선택자 4자 이상만 (FUZZY_MIN_LENGTH). 2자 "설정"의 한 글자 차이는 더 이상 고르지 않는다
+    @Test fun t02_OCR_오인식_한글자() {
+        assertNull("2자 선택자는 정확 일치만", findTarget(els("설장", "알림"), "설정"))
+        assertEquals("알림 설장", findTarget(els("알림 설장", "알림"), "알림 설정")?.element?.label)
+    }
+    // 후보 2개 이상: 4자 선택자로 바꿔 길이 조건이 아니라 "둘 이상이면 null" 규칙을 본다
+    @Test fun t03_후보_2개_이상() = assertNull(findTarget(els("알림 설장", "알림 셜정"), "알림 설정"))
     @Test fun t04_없음() = assertNull(findTarget(els("알림", "홈"), "결제"))
     @Test fun t05_짧은라벨_오매칭_방지() = assertNull(findTarget(els("검", "홈"), "검색"))
     @Test fun t06_한글자_선택자_오매칭_방지() = assertNull(findTarget(els("옴", "메뉴"), "홈"))
