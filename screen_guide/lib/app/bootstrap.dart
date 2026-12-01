@@ -1,6 +1,9 @@
 import 'package:screen_guide/app/guide_flow.dart';
 import 'package:screen_guide/features/analyze/data/fake_analyzer.dart';
+import 'package:screen_guide/features/analyze/data/channel_scan_service.dart';
+import 'package:screen_guide/features/analyze/data/fake_scan_service.dart';
 import 'package:screen_guide/features/analyze/data/method_channel_analyzer.dart';
+import 'package:screen_guide/features/analyze/domain/scan_service.dart';
 import 'package:screen_guide/features/analyze/domain/screen_analyzer.dart';
 import 'package:screen_guide/features/capture/data/fake_input.dart';
 import 'package:screen_guide/features/capture/data/file_input_cleanup.dart';
@@ -51,6 +54,7 @@ class AppDependencies {
     required this.inputCleanup,
     required this.sharer,
     required this.mapUpdater,
+    required this.scanService,
   });
 
   final ScreenAnalyzer analyzer;
@@ -61,6 +65,7 @@ class AppDependencies {
   final InputCleanup inputCleanup;
   final Sharer sharer;
   final MapUpdater mapUpdater;
+  final ScanService scanService;
 
   GuideFlow createFlow() => GuideFlow(
     analyzer: analyzer,
@@ -71,6 +76,7 @@ class AppDependencies {
     inputCleanup: inputCleanup,
     sharer: sharer,
     mapUpdater: mapUpdater,
+    scanService: scanService,
   );
 
   /// 앱이 끝날 때 여는 자원을 닫는다 (E-10). 기록 DB만 닫을 것이 있고, 없으면 아무 일도 하지 않는다.
@@ -107,5 +113,7 @@ AppDependencies bootstrap({bool? fake}) {
     mapUpdater: useFake
         ? FakeMapUpdater()
         : RemoteMapUpdater(guidance: guidance, store: mapStore), // 최정혁
+    // 강민준: 접근성 ■ 수집 준비 — 실제 분석기면 Kotlin 서비스, 가짜 분석기면 항상 켜짐
+    scanService: useFake ? FakeScanService() : ChannelScanService(),
   );
 }

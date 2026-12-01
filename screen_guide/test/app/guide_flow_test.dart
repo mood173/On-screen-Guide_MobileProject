@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:screen_guide/app/guide_flow.dart';
 import 'package:screen_guide/features/analyze/data/fake_analyzer.dart';
+import 'package:screen_guide/features/analyze/data/fake_scan_service.dart';
 import 'package:screen_guide/features/analyze/domain/screen_analyzer.dart';
 import 'package:screen_guide/features/capture/data/fake_input.dart';
 import 'package:screen_guide/features/capture/data/image_files.dart';
@@ -39,6 +40,30 @@ Future<GuideFlow> _toResult(SampleImage s, [ScreenAnalyzer? a]) async {
   await _pickSample(f, s);
   await f.dispatch(ActionId.analyzeRun); // GR → GA → RG
   return f;
+}
+
+/// 대상을 못 찾으면 숨은 구역 안내를 붙여 주는 분석기 (트리 경로 흉내, 12/02)
+class _HintAnalyzer implements ScreenAnalyzer {
+  static const hint = '지금 화면에는 안 보이지만 아래쪽에 「배터리」 항목이 있어요. 화면을 위로 밀어 주세요.';
+
+  @override
+  Future<AnalysisResult> analyze(AnalyzeRequest request) async {
+    final r = await FakeAnalyzer(delay: Duration.zero).analyze(request);
+    if (request.target == null || r.target != null || !r.ok) return r;
+    return AnalysisResult(
+      requestId: r.requestId,
+      ok: true,
+      imageWidth: r.imageWidth,
+      imageHeight: r.imageHeight,
+      screenId: r.screenId,
+      elements: r.elements,
+      pii: r.pii,
+      piiEngine: r.piiEngine,
+      ocrMs: r.ocrMs,
+      totalMs: r.totalMs,
+      hint: hint,
+    );
+  }
 }
 
 /// 응답을 손으로 끝내는 분석기 (취소 시험용)
@@ -825,11 +850,10 @@ void main() {
   // 협업규격 4.2 5번 "모든 버튼 ID에 핸들러".
   // 빠진 갈래는 컴파일러가 잡는다(handle의 switch에 default 없음). 시험은 '준비 중' 목록이 실제 처리와 같은지를 본다.
   group('버튼 등록부', () {
-    test('준비 중 목록은 정한 6개뿐 — 기능을 만들면 여기서도 지운다', () {
+    test('준비 중 목록은 정한 5개뿐 — 기능을 만들면 여기서도 지운다', () {
       expect(GuideFlow.notReady, {
         ActionId.syncToggle,
         ActionId.mapCheck,
-        ActionId.overlaySetup,
         ActionId.overlayStart,
         ActionId.overlayStop,
         ActionId.overlayRescan,
@@ -849,13 +873,26 @@ void main() {
         );
       }
     });
+  });
 
-    test('화면에서 준비 중 버튼을 누르면 화면은 그대로, 문구만 나온다', () async {
-      final f = _flow();
-      // 홈의 "화면 실시간 스캔" (관문을 거치는 실제 길, N01은 일정 제외)
+  // 홈 "화면 실시간 스캔" (강민준): 접근성 ■ 수집 준비. 관문을 거치는 실제 길로 누른다.
+  group('화면 실시간 스캔', () {
+    test('접근성이 켜져 있으면 화면은 그대로, 버튼 누르는 법만 알린다', () async {
+      final scan = FakeScanService(on: true);
+      final f = testFlow(scan: scan);
       await f.dispatch(ActionId.overlaySetup);
       expect(f.screen, ScreenId.h);
-      expect(f.notice, GuideFlow.notReadyNotice);
+      expect(f.notice, GuideFlow.scanReadyNotice);
+      expect(scan.settingsOpened, 0);
+    });
+
+    test('꺼져 있으면 접근성 설정을 열고 켜 달라고 알린다', () async {
+      final scan = FakeScanService(on: false);
+      final f = testFlow(scan: scan);
+      await f.dispatch(ActionId.overlaySetup);
+      expect(f.screen, ScreenId.h);
+      expect(f.notice, GuideFlow.scanOffNotice);
+      expect(scan.settingsOpened, 1);
     });
   });
 
@@ -1239,6 +1276,23 @@ void main() {
       await f.dispatch(ActionId.guideStart, f.availableActions.single);
       expect(f.screen, ScreenId.e);
       expect(f.error, ErrorCode.noTarget);
+    });
+
+    test('대상이 사진에 없어도 숨은 구역 안내가 오면 오류 대신 단계 카드에 덧붙인다 (12/02)', () async {
+      final f = testFlow(guidance: const _MissingTargetRepo(), analyzer: _HintAnalyzer());
+      await _pickSample(f, SampleImage.settings);
+      await f.dispatch(ActionId.analyzeRun);
+      final action = f.availableActions.single;
+      await f.dispatch(ActionId.guideStart, action);
+      expect(f.screen, ScreenId.d1);
+      expect(f.error, isNull);
+      expect(f.target, isNull, reason: '사진에는 없으니 테두리는 없다');
+      expect(f.currentStep!.instruction, action.steps.first.instruction);
+      expect(f.currentStep!.result, '${_HintAnalyzer.hint}\n${action.steps.first.result}');
+      expect(f.allowed, contains(ActionId.guideNext));
+
+      await f.handle(ActionId.navHome); // 단계 화면에는 홈 버튼이 없어 관문을 거치지 않고 누른다
+      expect(f.stepHint, isNull, reason: '새 세션에는 남지 않는다');
     });
 
     test('다음 단계를 찾는 중에 뒤로 → 카드에 머문다 (늦게 온 응답은 버린다)', () async {

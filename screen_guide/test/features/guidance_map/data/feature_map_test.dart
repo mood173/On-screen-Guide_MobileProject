@@ -180,6 +180,27 @@ void main() {
         throwsA(isA<FeatureMapException>()),
       );
     });
+    test('트리 서명·단계 버튼 ID는 선택이고, 있으면 맵 조각·단계로 나간다 (12/02)', () {
+      final m = _valid();
+      _screen(m)['tree'] = {
+        'titles': ['홈'],
+        'activities': ['com.example.Main'],
+      };
+      final step = (_action(m)['steps'] as List).first as Map<String, dynamic>;
+      step['viewId'] = 'com.example:id/menu';
+      step['desc'] = '메뉴 열기';
+      final map = FeatureMap.parse(jsonEncode(m));
+      final f = map.toFragment();
+      expect(f.screens.first.tree!.titles, ['홈']);
+      expect(f.screens.first.tree!.viewIds, isEmpty);
+      expect(f.screens[1].tree, isNull);
+      final g = map.actions.single.toGuideAction().steps.first;
+      expect([g.viewId, g.desc], ['com.example:id/menu', '메뉴 열기']);
+      expect(map.actions.single.toGuideAction().steps[1].viewId, isNull);
+    });
+    _rejects('빈 트리 서명', (m) => _screen(m)['tree'] = <String, dynamic>{});
+    _rejects('트리 서명 목록에 문자열이 아닌 값', (m) => _screen(m)['tree'] = {'titles': [1]});
+    _rejects('단계 viewId가 문자열이 아님', (m) => ((_action(m)['steps'] as List).first as Map)['viewId'] = 3);
     _rejects('schemaVersion이 1이 아님', (m) => m['schemaVersion'] = 2);
     _rejects('revision 없음', (m) => m.remove('revision'));
     _rejects('apps가 비어 있음', (m) => m['apps'] = []);

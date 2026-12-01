@@ -65,6 +65,8 @@ dependencies {
     // 보고서 4.5: ML Kit 한국어 텍스트 인식(모델 내장)과 개체 추출(베타)
     implementation("com.google.mlkit:text-recognition-korean:16.0.1")
     implementation("com.google.mlkit:entity-extraction:16.0.0-beta6")
+    // 기기 안 LLM 판단기 (LiteRtLmJudge). 첫 빌드에서 받은 버전으로 고정할 것 (Google Maven: com.google.ai.edge.litertlm)
+    implementation("com.google.ai.edge.litertlm:litertlm-android:latest.release")
     // GuideLogic 단위 시험 (GuideLogicTest)
     testImplementation("junit:junit:4.13.2")
     // contract_fixtures/analyze/*.json 을 읽는 ChannelCodecTest 용 (Android의 org.json은 단위 시험에서 동작하지 않음, N3)

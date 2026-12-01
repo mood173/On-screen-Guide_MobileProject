@@ -34,6 +34,20 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- 화면길잡이 접근성 서비스 (강민준, A. 수집): 접근성 버튼을 누른 순간에만 지금 화면의 UI 트리와 스크린샷을 읽는다.
+             사용자가 설정 > 접근성에서 직접 켜야 한다. 시스템만 바인드하도록 BIND_ACCESSIBILITY_SERVICE로 막는다. -->
+        <service
+            android:name=".GuideAccessibilityService"
+            android:label="@string/a11y_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/guide_accessibility_service" />
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

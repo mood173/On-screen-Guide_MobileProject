@@ -81,7 +81,7 @@ class FeatureMap {
     packageName: apps.length == 1 ? apps.single.packageName : '',
     screens: [
       for (final s in screens)
-        ScreenAnchors(screenId: s.screenId, anchors: s.anchors),
+        ScreenAnchors(screenId: s.screenId, anchors: s.anchors, tree: s.tree),
     ],
   );
 
@@ -144,10 +144,13 @@ class AppGuide {
 
 /// 화면 하나: 식별 글자(앵커) 목록. 채널 JSON의 `guidance.screens[]`와 같은 이름.
 class ScreenDef {
-  const ScreenDef({required this.screenId, required this.anchors});
+  const ScreenDef({required this.screenId, required this.anchors, this.tree});
 
   final String screenId;
   final List<String> anchors;
+
+  /// 트리 서명 (선택, 강민준 12/02). ■로 찍은 트리의 창 제목·화면 클래스·버튼 ID.
+  final ScreenSignature? tree;
 
   factory ScreenDef._fromJson(Map<String, Object?> j) {
     final id = _id(j, 'screenId');
@@ -166,7 +169,7 @@ class ScreenDef {
     if (anchors.toSet().length != anchors.length) {
       throw FeatureMapException('$id: 앵커가 겹친다');
     }
-    return ScreenDef(screenId: id, anchors: anchors);
+    return ScreenDef(screenId: id, anchors: anchors, tree: _signature(j, id));
   }
 }
 
@@ -226,12 +229,18 @@ class StepDef {
     required this.selector,
     required this.instruction,
     required this.result,
+    this.viewId,
+    this.desc,
   });
 
   final String screenId;
   final String selector;
   final String instruction;
   final String result;
+
+  /// 트리에서 찾을 버튼 ID·아이콘 설명 (선택, 강민준 12/02)
+  final String? viewId;
+  final String? desc;
 
   factory StepDef._fromJson(Map<String, Object?> j, String actionId) {
     final selector = _str(j, 'selector');
@@ -243,6 +252,8 @@ class StepDef {
       selector: selector,
       instruction: _str(j, 'instruction', nonEmpty: true),
       result: _str(j, 'result'),
+      viewId: _strOrNull(j, 'viewId'),
+      desc: _strOrNull(j, 'desc'),
     );
   }
 
@@ -251,6 +262,8 @@ class StepDef {
     selector: selector,
     instruction: instruction,
     result: result,
+    viewId: viewId,
+    desc: desc,
   );
 }
 
@@ -297,6 +310,23 @@ int _int(Map<String, Object?> j, String key) {
   final v = _req(j, key);
   if (v is! int) throw FeatureMapException('"$key"는 정수여야 한다');
   return v;
+}
+
+/// 화면의 트리 서명 (선택). 없으면 null. 있으면 목록 3개 모두 선택이고 문자열 목록이어야 한다.
+ScreenSignature? _signature(Map<String, Object?> j, String screenId) {
+  final v = j['tree'];
+  if (v == null) return null;
+  final t = _obj(v, '$screenId tree');
+  List<String> names(String key) => t[key] == null
+      ? const []
+      : _list(t, key).map((e) => _text(e, '$screenId tree.$key')).toList();
+  final sig = ScreenSignature(
+    titles: names('titles'),
+    activities: names('activities'),
+    viewIds: names('viewIds'),
+  );
+  if (sig.isEmpty) throw FeatureMapException('$screenId: tree가 비어 있다');
+  return sig;
 }
 
 List<Object?> _list(Map<String, Object?> j, String key, {int minItems = 0}) {

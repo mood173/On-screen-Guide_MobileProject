@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_label">화면길잡이 화면 읽기</string>
+    <string name="a11y_description">접근성 버튼을 누른 순간에만 지금 보고 있는 화면의 버튼과 글자 구성을 한 번 읽어, 어디를 누르면 되는지 안내합니다. 버튼을 누르지 않으면 화면을 읽지 않고, 읽은 내용은 기기 밖으로 보내지 않습니다.</string>
+</resources>

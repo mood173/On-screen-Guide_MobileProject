@@ -7,6 +7,8 @@ class GuideStep {
     required this.selector,
     required this.instruction,
     required this.result,
+    this.viewId,
+    this.desc,
   });
 
   /// 이 단계를 하는 화면 (맵 조각에 있는 화면 ID). 단계가 다른 화면에 걸칠 수 있다 (기능별_검토_결론 4-2).
@@ -21,6 +23,12 @@ class GuideStep {
 
   /// 누르면 일어나는 일 (안내 카드 보조 문구)
   final String result;
+
+  /// 트리에서 찾을 버튼 ID (선택, 강민준 12/02). Kotlin 대상 찾기 요청의 target.viewId로 넘어간다.
+  final String? viewId;
+
+  /// 트리에서 찾을 아이콘 설명 (선택). 글자 없는 아이콘 버튼용. target.desc로 넘어간다.
+  final String? desc;
 }
 
 /// 안내할 수 있는 기능 하나. (guidance_maps의 action 한 건)

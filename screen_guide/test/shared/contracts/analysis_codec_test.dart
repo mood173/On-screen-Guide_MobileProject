@@ -49,6 +49,41 @@ void main() {
       expect(req.toJson(), json);
     });
 
+    test('트리 서명·버튼 ID는 있을 때만 보낸다 (12/02, 선택 칸)', () {
+      const req = AnalyzeRequest(
+        requestId: 'r',
+        imagePath: '/x.jpg',
+        guidance: GuidanceFragment(packageName: 'com.android.settings', screens: [
+          ScreenAnchors(
+            screenId: 'settings.battery',
+            anchors: ['절전 모드', '배터리 사용량'],
+            tree: ScreenSignature(titles: ['배터리'], activities: ['com.android.settings.SubSettings']),
+          ),
+          ScreenAnchors(screenId: 'settings.home', anchors: ['가', '나']),
+        ]),
+        target: TargetRequest(actionId: 'battery.saver', stepIndex: 1, selector: '절전 모드', viewId: 'android:id/title'),
+      );
+      final j = req.toJson();
+      final screens = (j['guidance'] as Map)['screens'] as List;
+      expect((screens[0] as Map)['tree'], {
+        'titles': ['배터리'],
+        'activities': ['com.android.settings.SubSettings'],
+      });
+      expect((screens[1] as Map).containsKey('tree'), isFalse);
+      expect((j['target'] as Map)['viewId'], 'android:id/title');
+      expect((j['target'] as Map).containsKey('desc'), isFalse);
+      expect(AnalyzeRequest.fromJson(jsonDecode(jsonEncode(j)) as Map<String, dynamic>).toJson(), j);
+    });
+
+    test('숨은 구역 안내(hint)는 있을 때만 응답에 있다', () {
+      final json = jsonDecode(contractResponse) as Map<String, dynamic>;
+      expect(AnalysisResult.fromJson(json).hint, isNull);
+      final withHint = {...json, 'target': null, 'hint': '아래쪽에 있어요'};
+      final r = AnalysisResult.fromJson(withHint);
+      expect(r.hint, '아래쪽에 있어요');
+      expect(r.toJson(), withHint);
+    });
+
     test('target이 없으면 키를 빼고 보낸다 (기능 선택 전 첫 분석)', () {
       const req = AnalyzeRequest(
         requestId: 'r',
