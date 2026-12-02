@@ -24,6 +24,8 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         pendingCapture = intent?.getBooleanExtra(GuideAccessibilityService.EXTRA_OPEN_GALLERY, false) == true
         super.onCreate(savedInstanceState)
+        // 앱을 켤 때 오래된 트리 정리 (방금 ■로 찍은 것은 30분 안이라 남는다)
+        try { GuideAccessibilityService.pruneCaptures(GuideAccessibilityService.captureDir(cacheDir)) } catch (e: Exception) {}
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

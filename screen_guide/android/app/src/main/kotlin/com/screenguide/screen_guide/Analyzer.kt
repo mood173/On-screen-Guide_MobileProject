@@ -62,7 +62,10 @@ class Analyzer(private val context: Context, private val judge: LiteRtLmJudge? =
     fun analyze(req: AnalyzeRequest, onDone: (Map<String, Any?>) -> Unit) {
         val t0 = SystemClock.elapsedRealtime()
         // 트리: 요청에 경로가 있으면 그것, 없으면 고른 사진의 지문으로 ■ 때 저장해 둔 트리를 찾는다
-        val tree = (req.treePath?.let { File(it) } ?: savedTreeFor(req.imagePath))?.let { TreeJson.read(it) }
+        val treeFile = req.treePath?.let { File(it) } ?: savedTreeFor(req.imagePath)
+        val tree = treeFile?.let { TreeJson.read(it) }
+        // 이 트리보다 먼저 찍힌 트리는 더 쓸 일이 없다 → 지운다 (원문을 오래 남기지 않음, 12/02)
+        if (tree != null && req.treePath == null) try { treeFile?.let { GuideAccessibilityService.dropOlderThan(it) } } catch (e: Exception) {}
         val treeEls = tree?.let { treeElements(it.nodes) }.orEmpty()
         if (tree != null && treeEls.size >= MIN_TREE_ELEMENTS) analyzeTree(req, tree, treeEls, t0, onDone)
         else analyzePhoto(req, t0, onDone)

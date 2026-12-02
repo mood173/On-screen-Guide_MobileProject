@@ -30,7 +30,9 @@ import java.io.File
 // 지키는 것
 // - 버튼을 눌렀을 때만 읽는다. 화면 바뀜 이벤트는 화면 클래스 이름 하나만 기억하고 글자는 읽지 않는다.
 // - 화면길잡이 자기 화면은 읽지 않는다.
-// - 트리는 앱 캐시(cache/captures)에만 두고 최근 MAX_KEPT개만 남긴다.
+// - 트리는 앱 캐시(cache/captures)에만 두고 오래 두지 않는다 (채택 보고서 표 1-2 "원문 저장 금지"에 맞춤, 12/02):
+//   찍을 때·앱을 켤 때 MAX_AGE_MS 지난 것과 MAX_KEPT개 넘는 것을 지우고,
+//   분석이 어떤 트리를 쓰면 그보다 먼저 찍힌 트리는 모두 지운다 (Analyzer). 같은 사진의 다음 단계 찾기에는 그 트리 하나만 남는다.
 // - 로그에는 노드 수와 패키지 이름만. 글자·좌표는 찍지 않는다 (K10).
 class GuideAccessibilityService : AccessibilityService() {
     private val tag = "ScreenGuide"
@@ -39,13 +41,28 @@ class GuideAccessibilityService : AccessibilityService() {
     private var buttonCallback: AccessibilityButtonController.AccessibilityButtonCallback? = null
 
     companion object {
-        private const val MAX_KEPT = 20
+        private const val MAX_KEPT = 5
+        private const val MAX_AGE_MS = 30 * 60 * 1000L   // 30분
         const val EXTRA_OPEN_GALLERY = "screen_guide.open_gallery"
         private const val GALLERY_DIR = "Pictures/화면길잡이"
         @Volatile var running = false
             private set
 
         fun captureDir(cacheDir: File) = File(cacheDir, "captures")
+
+        /** 오래된 트리 정리: MAX_AGE_MS 지난 것, 최근 keep개 밖의 것을 지운다. */
+        fun pruneCaptures(dir: File, keep: Int = MAX_KEPT, now: Long = System.currentTimeMillis()) {
+            dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.forEachIndexed { i, f ->
+                if (i >= keep || now - f.lastModified() > MAX_AGE_MS) f.delete()
+            }
+        }
+
+        /** 분석이 [used] 트리를 쓰면, 그보다 먼저 찍힌 트리는 이제 쓸 일이 없다 → 지운다. */
+        fun dropOlderThan(used: File) {
+            used.parentFile?.listFiles().orEmpty()
+                .filter { it != used && it.lastModified() <= used.lastModified() }
+                .forEach { it.delete() }
+        }
     }
 
     override fun onServiceConnected() {
@@ -103,7 +120,7 @@ class GuideAccessibilityService : AccessibilityService() {
     private fun save(tree: TreeCapture, png: ByteArray) {
         val key = contentKey(png)
         val dir = captureDir(cacheDir).apply { mkdirs() }
-        prune(dir)
+        pruneCaptures(dir, keep = MAX_KEPT - 1)   // 이번 것을 더하면 MAX_KEPT
         TreeJson.write(tree, File(dir, treeFileName(key)))
         val saved = saveToGallery(png)
         Log.i(tag, "capture ${tree.packageName} nodes=${tree.nodes.size} gallery=$saved")
@@ -133,11 +150,6 @@ class GuideAccessibilityService : AccessibilityService() {
         startActivity(Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(EXTRA_OPEN_GALLERY, true))
-    }
-
-    /** 오래된 트리부터 지워 최근 MAX_KEPT - 1개만 남긴다 (이번 것을 더하면 MAX_KEPT). */
-    private fun prune(dir: File) {
-        dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(MAX_KEPT - 1).forEach { it.delete() }
     }
 
     /** AccessibilityNodeInfo를 순수 로직의 NodeView로 감싼다. */
