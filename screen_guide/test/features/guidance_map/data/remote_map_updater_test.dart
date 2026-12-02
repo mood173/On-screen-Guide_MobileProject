@@ -173,7 +173,7 @@ void main() {
     final u = updater(() => const MapSourceUnavailable('인터넷 없음'));
     final r = await u.checkForUpdate();
     expect(r.status, MapUpdateStatus.offline);
-    expect(r.revision, 'settings-2026-11-12');
+    expect(r.revision, 'settings-2026-12-02');
     expect(u.lastReason, '인터넷 없음');
   });
 
@@ -190,7 +190,7 @@ void main() {
     Future<void> rejects(Object? Function() answer) async {
       final r = await updater(answer).checkForUpdate();
       expect(r.status, MapUpdateStatus.rejected);
-      expect(r.revision, 'settings-2026-11-12');
+      expect(r.revision, 'settings-2026-12-02');
       expect(await store.read(), isNull);
       expect(await firstInstruction(), isNot('새 안내 문구'));
     }
@@ -231,18 +231,18 @@ void main() {
       );
       final r = await broken.checkForUpdate();
       expect(r.status, MapUpdateStatus.rejected);
-      expect(await repo.activeRevision(), 'settings-2026-11-12');
+      expect(await repo.activeRevision(), 'settings-2026-12-02');
     });
   });
 
   test('이미 받은 맵이 있을 때 다음 갱신이 실패해도 받은 맵을 유지한다', () async {
     await updater(() => _release(_newMap())).checkForUpdate();
-    final next = _newMap(revision: 'settings-2026-12-02');
+    final next = _newMap(revision: 'settings-2026-12-11');
     final r = await updater(() => _release(next, sha: '0' * 64))
         .checkForUpdate();
     expect(r.status, MapUpdateStatus.rejected);
-    expect(r.revision, 'settings-2026-12-01');
-    expect(await repo.activeRevision(), 'settings-2026-12-01');
+    expect(r.revision, 'settings-2026-12-10');
+    expect(await repo.activeRevision(), 'settings-2026-12-10');
   });
 
   test('동시에 두 번 불러도 한 번만 받는다', () async {
