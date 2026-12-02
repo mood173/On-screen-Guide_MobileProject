@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "revision": "settings-2026-11-12",
+  "revision": "settings-2026-12-02",
   "apps": [
     {
-      "packageName": "",
+      "packageName": "com.android.settings",
       "locale": "ko-KR",
       "versionMin": null,
       "versionMax": null,
@@ -20,7 +20,18 @@
             "앱 보안, 기기 잠금, 권한",
             "로그인 및 자동 완성 추천",
             "데이터 백업, 다른 기기에서 데이터 복사"
-          ]
+          ],
+          "tree": {
+            "titles": [
+              "설정"
+            ],
+            "activities": [
+              "com.android.settings.homepage.SettingsHomepageActivity"
+            ],
+            "viewIds": [
+              "com.android.settings:id/settings_homepage_container"
+            ]
+          }
         },
         {
           "screenId": "settings.display",
@@ -29,7 +40,15 @@
             "탐색 모드",
             "동작 탐색",
             "화면 보호기"
-          ]
+          ],
+          "tree": {
+            "titles": [
+              "디스플레이 및 터치"
+            ],
+            "activities": [
+              "com.android.settings.SubSettings"
+            ]
+          }
         },
         {
           "screenId": "settings.text_size",
@@ -38,7 +57,15 @@
             "스타일 옵션",
             "텍스트를 확대 또는 축소",
             "텍스트 굵게 표시"
-          ]
+          ],
+          "tree": {
+            "titles": [
+              "디스플레이 크기 및 텍스트"
+            ],
+            "activities": [
+              "com.android.settings.SubSettings"
+            ]
+          }
         },
         {
           "screenId": "settings.notifications",
@@ -47,7 +74,15 @@
             "알림을 읽을 수 있는 앱과 기기 제어",
             "알림 쿨다운",
             "플래시 알림"
-          ]
+          ],
+          "tree": {
+            "titles": [
+              "알림"
+            ],
+            "activities": [
+              "com.android.settings.SubSettings"
+            ]
+          }
         },
         {
           "screenId": "settings.battery",
@@ -56,7 +91,15 @@
             "절전 모드",
             "배터리 위젯",
             "배터리 잔량 비율"
-          ]
+          ],
+          "tree": {
+            "titles": [
+              "배터리"
+            ],
+            "activities": [
+              "com.android.settings.SubSettings"
+            ]
+          }
         }
       ],
       "actions": [
@@ -70,19 +113,22 @@
               "screenId": "settings.home",
               "selector": "디스플레이 및 터치",
               "instruction": "디스플레이 및 터치를 눌러 주세요",
-              "result": "밝기, 어두운 테마, 글자 크기를 바꾸는 화면이 열려요."
+              "result": "밝기, 어두운 테마, 글자 크기를 바꾸는 화면이 열려요.",
+              "viewId": "android:id/title"
             },
             {
               "screenId": "settings.display",
               "selector": "디스플레이 크기 및 텍스트",
               "instruction": "디스플레이 크기 및 텍스트를 눌러 주세요",
-              "result": "글꼴 크기와 디스플레이 크기를 바꾸는 화면이 열려요."
+              "result": "글꼴 크기와 디스플레이 크기를 바꾸는 화면이 열려요.",
+              "viewId": "android:id/title"
             },
             {
               "screenId": "settings.text_size",
               "selector": "글꼴 크기",
               "instruction": "글꼴 크기 아래의 막대를 옮기거나 + 를 눌러 주세요",
-              "result": "위의 미리보기에서 바뀐 글자 크기를 바로 볼 수 있어요."
+              "result": "위의 미리보기에서 바뀐 글자 크기를 바로 볼 수 있어요.",
+              "viewId": "android:id/title"
             }
           ]
         },
@@ -96,13 +142,15 @@
               "screenId": "settings.home",
               "selector": "알림",
               "instruction": "알림을 눌러 주세요",
-              "result": "알림 기록과 대화, 앱 알림을 관리하는 화면이 열려요."
+              "result": "알림 기록과 대화, 앱 알림을 관리하는 화면이 열려요.",
+              "viewId": "android:id/title"
             },
             {
               "screenId": "settings.notifications",
               "selector": "개별 앱의 알림 제어",
               "instruction": "앱 알림(개별 앱의 알림 제어)을 눌러 주세요",
-              "result": "앱 목록이 열리고, 앱마다 알림을 켜고 끌 수 있어요."
+              "result": "앱 목록이 열리고, 앱마다 알림을 켜고 끌 수 있어요.",
+              "viewId": "android:id/summary"
             }
           ]
         },
@@ -116,13 +164,15 @@
               "screenId": "settings.home",
               "selector": "배터리",
               "instruction": "배터리를 눌러 주세요. 안 보이면 화면을 위로 밀어 주세요",
-              "result": "배터리 잔량과 사용량을 보는 화면이 열려요."
+              "result": "배터리 잔량과 사용량을 보는 화면이 열려요.",
+              "viewId": "android:id/title"
             },
             {
               "screenId": "settings.battery",
               "selector": "절전 모드",
               "instruction": "절전 모드를 눌러 주세요",
-              "result": "절전 모드를 켜고 끄는 화면이 열려요."
+              "result": "절전 모드를 켜고 끄는 화면이 열려요.",
+              "viewId": "android:id/title"
             }
           ]
         }

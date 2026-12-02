@@ -6,7 +6,8 @@ package com.screenguide.screen_guide.logic
 data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int)
 data class OcrLine(val text: String, val box: Box?)
 data class UiElement(val label: String, val box: Box)
-data class GuidanceMap(val screenId: String, val screenAnchors: List<String>)
+// tree: 트리 경로용 화면 서명(선택, TreeLogic.kt). 비어 있으면 그 화면은 앵커로만 식별한다.
+data class GuidanceMap(val screenId: String, val screenAnchors: List<String>, val tree: TreeSignature = TreeSignature())
 data class Candidate(val start: Int, val end: Int, val type: String)   // type: PII_TYPES 중 하나
 
 // 채널 응답에 실리는 결과 (계약 v1: target.match, pii[])

@@ -19,7 +19,7 @@ String _bundled() =>
     File(AssetGuidanceRepository.settingsAsset).readAsStringSync();
 
 /// 앱에 든 설정 맵에서 revision과 첫 안내 문구만 바꾼 새 맵
-String _newMap({String revision = 'settings-2026-12-01'}) {
+String _newMap({String revision = 'settings-2026-12-10'}) {
   final j = jsonDecode(_bundled()) as Map<String, dynamic>;
   j['revision'] = revision;
   final steps =
@@ -87,21 +87,21 @@ void main() {
   test('같은 revision이면 upToDate, 아무것도 저장하지 않는다', () async {
     final r = await updater(() => _release(_bundled())).checkForUpdate();
     expect(r.status, MapUpdateStatus.upToDate);
-    expect(r.revision, 'settings-2026-11-12');
+    expect(r.revision, 'settings-2026-12-02');
     expect(await store.read(), isNull);
   });
 
   test('배포된 맵이 없으면(문서 없음) upToDate, 이전 맵 그대로', () async {
     final r = await updater(() => null).checkForUpdate();
     expect(r.status, MapUpdateStatus.upToDate);
-    expect(r.revision, 'settings-2026-11-12');
+    expect(r.revision, 'settings-2026-12-02');
   });
 
   test('새 revision이면 검사 후 교체 → updated, 저장소가 새 맵을 쓴다', () async {
     final r = await updater(() => _release(_newMap())).checkForUpdate();
     expect(r.status, MapUpdateStatus.updated);
-    expect(r.revision, 'settings-2026-12-01');
-    expect(await repo.activeRevision(), 'settings-2026-12-01');
+    expect(r.revision, 'settings-2026-12-10');
+    expect(await repo.activeRevision(), 'settings-2026-12-10');
     expect(await firstInstruction(), '새 안내 문구');
     expect(repo.usingDownloaded, isTrue);
   });
@@ -113,14 +113,14 @@ void main() {
       source: () async => _bundled(),
       store: DownloadedMapStore(baseDir: () async => base),
     );
-    expect(await again.activeRevision(), 'settings-2026-12-01');
+    expect(await again.activeRevision(), 'settings-2026-12-10');
   });
 
   test('배포판이 지금 것보다 오래된 판이면 받지 않는다 (upToDate)', () async {
     final older = _newMap(revision: 'settings-2026-11-01');
     final r = await updater(() => _release(older)).checkForUpdate();
     expect(r.status, MapUpdateStatus.upToDate);
-    expect(r.revision, 'settings-2026-11-12');
+    expect(r.revision, 'settings-2026-12-02');
     expect(await store.read(), isNull);
   });
 
@@ -129,28 +129,28 @@ void main() {
         store.write(_newMap(revision: revision));
 
     test('내려받은 맵이 더 새것이면 내려받은 맵', () async {
-      await saveDownloaded('settings-2026-12-01');
-      expect(await repo.activeRevision(), 'settings-2026-12-01');
+      await saveDownloaded('settings-2026-12-10');
+      expect(await repo.activeRevision(), 'settings-2026-12-10');
       expect(repo.usingDownloaded, isTrue);
     });
 
     test('앱 업데이트로 앱에 든 맵이 더 새것이 되면 앱 맵을 쓰고, 예전에 받은 맵은 지운다', () async {
-      await saveDownloaded('settings-2026-11-01'); // 앱 맵(11-12)보다 오래됨
-      expect(await repo.activeRevision(), 'settings-2026-11-12');
+      await saveDownloaded('settings-2026-11-01'); // 앱 맵(12-02)보다 오래됨
+      expect(await repo.activeRevision(), 'settings-2026-12-02');
       expect(repo.usingDownloaded, isFalse);
       expect(await store.read(), isNull);
     });
 
     test('같은 판이면 앱 맵을 쓰고 받은 맵은 지운다', () async {
-      await saveDownloaded('settings-2026-11-12');
-      expect(await repo.activeRevision(), 'settings-2026-11-12');
+      await saveDownloaded('settings-2026-12-02');
+      expect(await repo.activeRevision(), 'settings-2026-12-02');
       expect(repo.usingDownloaded, isFalse);
       expect(await store.read(), isNull);
     });
 
     test('내려받은 맵이 깨졌으면 앱 맵', () async {
       await store.write('{깨진 맵');
-      expect(await repo.activeRevision(), 'settings-2026-11-12');
+      expect(await repo.activeRevision(), 'settings-2026-12-02');
     });
   });
 

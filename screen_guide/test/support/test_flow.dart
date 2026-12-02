@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:screen_guide/app/guide_flow.dart';
 import 'package:screen_guide/features/analyze/data/fake_analyzer.dart';
+import 'package:screen_guide/features/analyze/data/fake_scan_service.dart';
+import 'package:screen_guide/features/analyze/domain/scan_service.dart';
 import 'package:screen_guide/features/analyze/domain/screen_analyzer.dart';
 import 'package:screen_guide/features/capture/data/fake_input.dart';
 import 'package:screen_guide/features/capture/data/image_files.dart';
@@ -29,6 +31,7 @@ GuideFlow testFlow({
   InputCleanup? cleanup,
   Sharer? sharer,
   MapUpdater? mapUpdater,
+  ScanService? scan,
   Duration slowAfter = const Duration(seconds: 3),
   DateTime Function()? now,
 }) => GuideFlow(
@@ -41,6 +44,7 @@ GuideFlow testFlow({
   inputCleanup: cleanup ?? FakeInputCleanup(files: files),
   sharer: sharer ?? FakeSharer(),
   mapUpdater: mapUpdater ?? FakeMapUpdater(),
+  scanService: scan ?? FakeScanService(),
   slowAfter: slowAfter,
   now: now ?? () => DateTime(2026, 11, 20, 10),
 );

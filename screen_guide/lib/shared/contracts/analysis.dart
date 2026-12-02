@@ -37,19 +37,63 @@ class Box {
 
 // ───────────────────────────── 요청 (Flutter → Kotlin) ─────────────────────────────
 
-/// 화면 식별 기준 하나. anchors 중 2개 이상이 보이면 그 화면.
+/// 트리 서명 (선택, 강민준 12/02): ■로 찍은 UI 트리에서 화면을 확정하는 값.
+/// 창 제목이 같으면 2점, 화면 클래스가 같으면 1점, 보이는 버튼 ID 하나당 1점 — 2점 이상이고 단독 최고면 그 화면.
+/// 사진만 있는 분석(OCR 경로)에서는 쓰이지 않는다.
+class ScreenSignature {
+  const ScreenSignature({
+    this.titles = const [],
+    this.activities = const [],
+    this.viewIds = const [],
+  });
+
+  final List<String> titles;
+  final List<String> activities;
+  final List<String> viewIds;
+
+  bool get isEmpty => titles.isEmpty && activities.isEmpty && viewIds.isEmpty;
+
+  static List<String> _opt(Object? v) =>
+      v == null ? const [] : (v as List).cast<String>();
+
+  factory ScreenSignature.fromJson(Map<String, dynamic> j) => ScreenSignature(
+    titles: _opt(j['titles']),
+    activities: _opt(j['activities']),
+    viewIds: _opt(j['viewIds']),
+  );
+
+  /// 빈 목록은 키를 빼고 보낸다.
+  Map<String, dynamic> toJson() => {
+    if (titles.isNotEmpty) 'titles': titles,
+    if (activities.isNotEmpty) 'activities': activities,
+    if (viewIds.isNotEmpty) 'viewIds': viewIds,
+  };
+}
+
+/// 화면 식별 기준 하나. anchors 중 2개 이상이 보이면 그 화면. [tree]가 있으면 트리 경로에서 먼저 본다.
 class ScreenAnchors {
-  const ScreenAnchors({required this.screenId, required this.anchors});
+  const ScreenAnchors({
+    required this.screenId,
+    required this.anchors,
+    this.tree,
+  });
 
   final String screenId;
   final List<String> anchors;
+  final ScreenSignature? tree;
 
   factory ScreenAnchors.fromJson(Map<String, dynamic> j) => ScreenAnchors(
     screenId: j['screenId'] as String,
     anchors: (j['anchors'] as List).cast<String>(),
+    tree: j['tree'] == null ? null : ScreenSignature.fromJson(_map(j['tree'])),
   );
 
-  Map<String, dynamic> toJson() => {'screenId': screenId, 'anchors': anchors};
+  /// 서명이 없거나 비었으면 키를 빼고 보낸다 (기존 v1 요청과 같은 모양).
+  Map<String, dynamic> toJson() => {
+    'screenId': screenId,
+    'anchors': anchors,
+    if (tree != null && !tree!.isEmpty) 'tree': tree!.toJson(),
+  };
 }
 
 /// 요청에 함께 넘기는 기능 맵 조각 (해당 앱의 화면 앵커).
@@ -78,6 +122,8 @@ class TargetRequest {
     required this.actionId,
     required this.stepIndex,
     required this.selector,
+    this.viewId,
+    this.desc,
   });
 
   /// 앱 기능 ID (영역.동작, 예: settings.notification)
@@ -85,16 +131,27 @@ class TargetRequest {
   final int stepIndex;
   final String selector;
 
+  /// 트리에서 찾을 버튼 ID (선택, 예: android:id/title). 같은 ID가 여럿이면 [selector] 글자로 하나를 고른다.
+  final String? viewId;
+
+  /// 트리에서 찾을 아이콘 설명 (선택, 글자 없는 아이콘 버튼용)
+  final String? desc;
+
   factory TargetRequest.fromJson(Map<String, dynamic> j) => TargetRequest(
     actionId: j['actionId'] as String,
     stepIndex: _int(j['stepIndex']),
     selector: j['selector'] as String,
+    viewId: j['viewId'] as String?,
+    desc: j['desc'] as String?,
   );
 
+  /// viewId·desc가 없으면 키를 빼고 보낸다.
   Map<String, dynamic> toJson() => {
     'actionId': actionId,
     'stepIndex': stepIndex,
     'selector': selector,
+    if (viewId != null) 'viewId': viewId,
+    if (desc != null) 'desc': desc,
   };
 }
 
@@ -251,6 +308,7 @@ class AnalysisResult {
     this.piiEngine,
     this.ocrMs = 0,
     this.totalMs = 0,
+    this.hint,
   });
 
   /// Kotlin 쪽 실패를 Flutter에서 같은 모양으로 다루기 위한 생성자.
@@ -265,7 +323,8 @@ class AnalysisResult {
       pii = const [],
       piiEngine = null,
       ocrMs = 0,
-      totalMs = 0;
+      totalMs = 0,
+      hint = null;
 
   final String requestId;
 
@@ -283,6 +342,11 @@ class AnalysisResult {
   final List<PiiCandidate> pii;
   final PiiEngine? piiEngine;
   final int ocrMs, totalMs;
+
+  /// 숨은 구역 안내 (선택, 트리 경로만). 찾을 대상이 사진에 안 보일 때 어디에 있고 어떻게 여는지 한 문장.
+  /// 예: "지금 화면에는 안 보이지만 아래쪽에 「배터리」 항목이 있어요. 화면을 위로 밀어 주세요."
+  /// 이 값이 있으면 [target]이 null이어도 흐름은 오류(NO_TARGET)로 끝내지 않고 안내 문구에 덧붙인다.
+  final String? hint;
 
   factory AnalysisResult.fromJson(Map<String, dynamic> j) {
     final size = j['imageSize'] == null ? null : _map(j['imageSize']);
@@ -310,6 +374,7 @@ class AnalysisResult {
           : PiiEngine.fromJson(_map(j['piiEngine'])),
       ocrMs: timing == null ? 0 : _int(timing['ocr']),
       totalMs: timing == null ? 0 : _int(timing['total']),
+      hint: j['hint'] as String?,
     );
   }
 
@@ -324,6 +389,7 @@ class AnalysisResult {
     'pii': pii.map((p) => p.toJson()).toList(),
     'piiEngine': piiEngine?.toJson(),
     'timingMs': {'ocr': ocrMs, 'total': totalMs},
+    if (hint != null) 'hint': hint,
   };
 }
 

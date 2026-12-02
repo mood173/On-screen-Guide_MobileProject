@@ -58,6 +58,17 @@
           "minItems": 2,
           "items": { "type": "string", "minLength": 1 },
           "description": "화면 식별 글자. 2개 이상, 서로 포함하지 않는다"
+        },
+        "tree": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "선택. 트리 서명 — ■로 찍은 UI 트리에서 화면을 확정하는 값 (창 제목 2점, 화면 클래스 1점, 보이는 버튼 ID 1점씩, 2점 이상·단독 최고면 그 화면). 사진만 있을 때는 쓰이지 않는다",
+          "properties": {
+            "titles": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "activities": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "viewIds": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+          }
         }
       }
     },
@@ -94,7 +105,9 @@
           "description": "누를 UI의 글자. 2자 이상, 실제 OCR에서 한 줄로 읽히는 글자"
         },
         "instruction": { "type": "string", "minLength": 1 },
-        "result": { "type": "string" }
+        "result": { "type": "string" },
+        "viewId": { "type": "string", "minLength": 1, "description": "선택. 트리에서 찾을 버튼 ID (예: android:id/title). 같은 ID가 여럿이면 selector 글자로 하나를 고른다" },
+        "desc": { "type": "string", "minLength": 1, "description": "선택. 트리에서 찾을 아이콘 설명 (글자 없는 아이콘 버튼)" }
       }
     }
   }

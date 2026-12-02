@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 화면길잡이 접근성 서비스 (A. 수집). 접근성 버튼을 눌렀을 때만 지금 화면의 UI 트리와 스크린샷을 한 번 읽는다.
+     typeWindowStateChanged: 화면 클래스 이름만 기억한다 (글자는 읽지 않음)
+     flagRequestAccessibilityButton: 내비게이션 바·떠 있는 접근성 버튼
+     flagReportViewIds: 버튼 ID(viewIdResourceName)를 받는다
+     flagRetrieveInteractiveWindows: 활성 창 제목을 읽는다
+     canTakeScreenshot: Android 11 이상에서 같은 순간 스크린샷 -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/a11y_description"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRequestAccessibilityButton|flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
+    android:notificationTimeout="100" />

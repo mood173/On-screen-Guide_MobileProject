@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import 'package:screen_guide/app/stage.dart';
 import 'package:screen_guide/app/stage_table.dart';
+import 'package:screen_guide/features/analyze/domain/scan_service.dart';
 import 'package:screen_guide/features/analyze/domain/screen_analyzer.dart';
 import 'package:screen_guide/features/capture/domain/image_input.dart';
 import 'package:screen_guide/features/guidance_map/domain/guidance.dart';
@@ -38,6 +39,7 @@ class GuideFlow extends ChangeNotifier {
     required InputCleanup inputCleanup,
     required Sharer sharer,
     required MapUpdater mapUpdater,
+    required ScanService scanService,
     this.slowAfter = const Duration(seconds: 3),
     DateTime Function() now = DateTime.now,
   }) : _analyzer = analyzer,
@@ -48,6 +50,7 @@ class GuideFlow extends ChangeNotifier {
        _cleanup = inputCleanup,
        _sharer = sharer,
        _mapUpdater = mapUpdater,
+       _scan = scanService,
        _now = now;
 
   // ── 연결 지점 (포트) ──
@@ -59,6 +62,7 @@ class GuideFlow extends ChangeNotifier {
   final InputCleanup _cleanup; // 최정혁
   final Sharer _sharer; // 최정혁 — SHARE의 "보내기"(shareSend)에서만 부른다
   final MapUpdater _mapUpdater; // 최정혁
+  final ScanService _scan; // 강민준 (접근성 ■ 수집 준비)
 
   /// 기록 시각 (시험에서 고정할 수 있게 주입)
   final DateTime Function() _now;
@@ -92,6 +96,10 @@ class GuideFlow extends ChangeNotifier {
 
   /// 현재 단계에서 찾은 목표 UI. 단계 화면에서 다시 찾는 중이면 null.
   TargetMatch? target;
+
+  /// 숨은 구역 안내 (강민준 12/02). 대상이 사진엔 안 보이지만 트리로 위치를 알 때 분석기가 준 한 문장.
+  /// 있으면 [currentStep]의 보조 문구 앞에 붙여 기존 안내 카드에 그대로 보인다 (화면 코드는 바뀌지 않음).
+  String? stepHint;
 
   /// 단계 화면 안에서 대상을 다시 찾는 중
   bool locating = false;
@@ -179,7 +187,19 @@ class GuideFlow extends ChangeNotifier {
   String? mapRevision;
 
   int get totalSteps => action?.steps.length ?? 0;
-  GuideStep? get currentStep => action?.steps[step];
+  GuideStep? get currentStep {
+    final s = action?.steps[step];
+    final h = stepHint;
+    if (s == null || h == null) return s;
+    return GuideStep(
+      screenId: s.screenId,
+      selector: s.selector,
+      instruction: s.instruction,
+      result: '$h\n${s.result}',
+      viewId: s.viewId,
+      desc: s.desc,
+    );
+  }
 
   /// 지금 단계가 **지금 사진과 다른 화면**의 단계인가 (검토 결론 4-2·4-3 "화면 필요", 협업규격 3.4).
   /// 그렇다면 사진에서 찾지 않고 글 안내 카드로 보여 준다 — 오류가 아니다.
@@ -255,8 +275,7 @@ class GuideFlow extends ChangeNotifier {
     // 이번 제출에서 만들지 않는 것
     ActionId.syncToggle, // 동기화 동의 (일정_현실검토 3-2 [제안]: 설정 화면에서 뺌)
     ActionId.mapCheck, // Firebase 맵 갱신 (일정_현실검토 3-2: 지금 뺌)
-    ActionId.overlaySetup, // N01 실시간 안내 (일정 제외)
-    ActionId.overlayStart,
+    ActionId.overlayStart, // N01 앱 위 오버레이 안내 (일정 제외 — 안내는 기존 사진/글 카드로)
     ActionId.overlayStop,
     ActionId.overlayRescan,
   };
@@ -342,10 +361,11 @@ class GuideFlow extends ChangeNotifier {
         _shareConfirm();
       case ActionId.shareSend:
         await _shareSend();
+      case ActionId.overlaySetup:
+        await _scanSetup(); // 홈 "화면 실시간 스캔" (강민준)
       // ── 아직 없는 기능: 하나씩 적는다 (목록은 [notReady]와 같아야 한다) ──
       case ActionId.syncToggle:
       case ActionId.mapCheck:
-      case ActionId.overlaySetup:
       case ActionId.overlayStart:
       case ActionId.overlayStop:
       case ActionId.overlayRescan:
@@ -355,6 +375,21 @@ class GuideFlow extends ChangeNotifier {
 
   /// 아직 없는 기능: 화면은 그대로 두고 문구만 한 번 보여 준다.
   void _notReady() => notice = notReadyNotice;
+
+  /// 홈 "화면 실시간 스캔": 접근성 ■ 버튼을 쓸 수 있게 한다 (강민준).
+  /// 켜져 있으면 누르는 법만 알리고, 꺼져 있으면 설정을 연다 (켜는 것은 사용자). 화면은 그대로.
+  /// 이후 ■ → 트리·스크린샷 저장 → 갤러리 화면은 Kotlin 서비스와 app/capture_link.dart가 잇는다.
+  Future<void> _scanSetup() async {
+    if (await _scan.isOn()) {
+      notice = scanReadyNotice;
+    } else {
+      notice = scanOffNotice;
+      await _scan.openSettings();
+    }
+  }
+
+  static const scanReadyNotice = '안내받을 앱 화면에서 접근성 버튼을 누르세요';
+  static const scanOffNotice = '접근성 설정에서 「화면길잡이 화면 읽기」를 켜 주세요';
 
   void clearNotice() => notice = null;
 
@@ -496,6 +531,7 @@ class GuideFlow extends ChangeNotifier {
     picked = null;
     result = null;
     target = null;
+    stepHint = null;
     if (p != null) await _cleanup.release(p);
   }
 
@@ -632,6 +668,7 @@ class GuideFlow extends ChangeNotifier {
   bool get uploadNotReceived => _uploadNotReceived;
 
   /// 현재 단계의 selector로 대상을 찾는다. 찾으면 D(step) 화면, 못 찾으면 E(NO_TARGET).
+  /// 못 찾았어도 분석기가 숨은 구역 안내([AnalysisResult.hint])를 주면 D(step)에 머물고 안내에 덧붙인다.
   /// 단계가 지금 사진과 다른 화면이면 찾지 않고 D(step)에서 글 안내 카드로 (6-2, 검토 결론 4-2 2번 표).
   Future<void> _locate() async {
     final s = currentStep;
@@ -644,10 +681,12 @@ class GuideFlow extends ChangeNotifier {
       _slowTimer?.cancel();
       slow = false;
       target = null;
+      stepHint = null;
       locating = false;
       return;
     }
     target = null;
+    stepHint = null;
     locating = true;
     notifyListeners();
     final r = await _analyze(
@@ -655,6 +694,8 @@ class GuideFlow extends ChangeNotifier {
         actionId: action!.actionId,
         stepIndex: step,
         selector: s.selector,
+        viewId: s.viewId,
+        desc: s.desc,
       ),
     );
     // 버려진 요청(null)이면 아무것도 건드리지 않는다: 그 사이 새 요청이 찾는 중일 수 있다.
@@ -662,7 +703,12 @@ class GuideFlow extends ChangeNotifier {
     if (r == null) return;
     locating = false;
     if (!r.ok) return _fail(r.errorCode ?? ErrorCode.analysisFailed);
-    if (r.target == null) return _fail(ErrorCode.noTarget);
+    if (r.target == null) {
+      if (r.hint == null) return _fail(ErrorCode.noTarget);
+      // 사진에는 안 보이지만 트리로 어디 있는지 안다 → 오류 대신 안내 카드에 한 줄 덧붙인다
+      stepHint = r.hint;
+      return;
+    }
     target = r.target;
   }
 
@@ -942,6 +988,7 @@ class GuideFlow extends ChangeNotifier {
     action = null;
     step = 0;
     target = null;
+    stepHint = null;
     locating = false;
     error = null;
     slow = false;

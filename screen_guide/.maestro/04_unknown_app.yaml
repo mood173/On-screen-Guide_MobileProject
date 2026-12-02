@@ -1,0 +1,16 @@
+appId: com.screenguide.screen_guide
+name: 04 처음 보는 앱(유튜브)은 모름
+---
+- launchApp
+- tapOn: "(?s).*화면 실시간 스캔.*"
+- assertVisible: "(?s).*접근성 버튼을 누르세요.*"
+- launchApp:
+    appId: com.google.android.youtube
+- tapOn:
+    point: "94%,68%"
+- assertVisible: "(?s).*골라 주세요.*"
+- tapOn:
+    point: "25%,37%"
+- tapOn: "(?s).*선택한 이미지 사용.*"
+- tapOn: "(?s).*이 화면 분석하기.*"
+- assertVisible: "(?s).*다시 골라 주세요.*"

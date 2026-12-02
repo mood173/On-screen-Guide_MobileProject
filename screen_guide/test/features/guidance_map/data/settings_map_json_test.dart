@@ -41,8 +41,8 @@ void main() {
         for (var k = 0; k < b.steps.length; k++) {
           final x = a.steps[k], y = b.steps[k];
           expect(
-            [x.screenId, x.selector, x.instruction, x.result],
-            [y.screenId, y.selector, y.instruction, y.result],
+            [x.screenId, x.selector, x.instruction, x.result, x.viewId, x.desc],
+            [y.screenId, y.selector, y.instruction, y.result, y.viewId, y.desc],
           );
         }
       }
