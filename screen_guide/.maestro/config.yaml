@@ -1,0 +1,7 @@
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - 01_scan_button
+    - 02_settings_home
+    - 03_hidden_and_step_capture
+    - 04_unknown_app
