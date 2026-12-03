@@ -87,14 +87,14 @@ void main() {
   test('같은 revision이면 upToDate, 아무것도 저장하지 않는다', () async {
     final r = await updater(() => _release(_bundled())).checkForUpdate();
     expect(r.status, MapUpdateStatus.upToDate);
-    expect(r.revision, 'settings-2026-12-02');
+    expect(r.revision, 'settings-nmap-2026-12-03');
     expect(await store.read(), isNull);
   });
 
   test('배포된 맵이 없으면(문서 없음) upToDate, 이전 맵 그대로', () async {
     final r = await updater(() => null).checkForUpdate();
     expect(r.status, MapUpdateStatus.upToDate);
-    expect(r.revision, 'settings-2026-12-02');
+    expect(r.revision, 'settings-nmap-2026-12-03');
   });
 
   test('새 revision이면 검사 후 교체 → updated, 저장소가 새 맵을 쓴다', () async {
@@ -120,7 +120,7 @@ void main() {
     final older = _newMap(revision: 'settings-2026-11-01');
     final r = await updater(() => _release(older)).checkForUpdate();
     expect(r.status, MapUpdateStatus.upToDate);
-    expect(r.revision, 'settings-2026-12-02');
+    expect(r.revision, 'settings-nmap-2026-12-03');
     expect(await store.read(), isNull);
   });
 
@@ -135,22 +135,22 @@ void main() {
     });
 
     test('앱 업데이트로 앱에 든 맵이 더 새것이 되면 앱 맵을 쓰고, 예전에 받은 맵은 지운다', () async {
-      await saveDownloaded('settings-2026-11-01'); // 앱 맵(12-02)보다 오래됨
-      expect(await repo.activeRevision(), 'settings-2026-12-02');
+      await saveDownloaded('settings-2026-11-01'); // 앱 맵(12-03)보다 오래됨
+      expect(await repo.activeRevision(), 'settings-nmap-2026-12-03');
       expect(repo.usingDownloaded, isFalse);
       expect(await store.read(), isNull);
     });
 
     test('같은 판이면 앱 맵을 쓰고 받은 맵은 지운다', () async {
-      await saveDownloaded('settings-2026-12-02');
-      expect(await repo.activeRevision(), 'settings-2026-12-02');
+      await saveDownloaded('settings-nmap-2026-12-03');
+      expect(await repo.activeRevision(), 'settings-nmap-2026-12-03');
       expect(repo.usingDownloaded, isFalse);
       expect(await store.read(), isNull);
     });
 
     test('내려받은 맵이 깨졌으면 앱 맵', () async {
       await store.write('{깨진 맵');
-      expect(await repo.activeRevision(), 'settings-2026-12-02');
+      expect(await repo.activeRevision(), 'settings-nmap-2026-12-03');
     });
   });
 
@@ -173,7 +173,7 @@ void main() {
     final u = updater(() => const MapSourceUnavailable('인터넷 없음'));
     final r = await u.checkForUpdate();
     expect(r.status, MapUpdateStatus.offline);
-    expect(r.revision, 'settings-2026-12-02');
+    expect(r.revision, 'settings-nmap-2026-12-03');
     expect(u.lastReason, '인터넷 없음');
   });
 
@@ -190,7 +190,7 @@ void main() {
     Future<void> rejects(Object? Function() answer) async {
       final r = await updater(answer).checkForUpdate();
       expect(r.status, MapUpdateStatus.rejected);
-      expect(r.revision, 'settings-2026-12-02');
+      expect(r.revision, 'settings-nmap-2026-12-03');
       expect(await store.read(), isNull);
       expect(await firstInstruction(), isNot('새 안내 문구'));
     }
@@ -231,7 +231,7 @@ void main() {
       );
       final r = await broken.checkForUpdate();
       expect(r.status, MapUpdateStatus.rejected);
-      expect(await repo.activeRevision(), 'settings-2026-12-02');
+      expect(await repo.activeRevision(), 'settings-nmap-2026-12-03');
     });
   });
 

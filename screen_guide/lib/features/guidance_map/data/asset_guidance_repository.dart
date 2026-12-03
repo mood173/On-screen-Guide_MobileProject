@@ -33,6 +33,7 @@ class AssetGuidanceRepository implements GuidanceRepository {
   static const defaultAsset = 'assets/feature_maps/sample_v1.json';
 
   /// 실제 대상 앱 맵: Android 설정 앱 (내용 강민준, 11/12 캡처 확인 — `settings_guidance.dart`에서 옮김)
+  /// + 네이버지도 `nmap.*` (내용 지형주, 12/03 에뮬레이터 확인, 팀 합의로 추가). 파일 이름은 그대로 둔다
   static const settingsAsset = 'assets/feature_maps/settings_v1.json';
 
   /// 읽지 못했을 때의 revision 표시
