@@ -7,7 +7,8 @@ data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int)
 data class OcrLine(val text: String, val box: Box?)
 data class UiElement(val label: String, val box: Box)
 // tree: 트리 경로용 화면 서명(선택, TreeLogic.kt). 비어 있으면 그 화면은 앵커로만 식별한다.
-data class GuidanceMap(val screenId: String, val screenAnchors: List<String>, val tree: TreeSignature = TreeSignature())
+// packageName: 이 화면이 속한 앱 (12/04 추가, 선택). 맵에 앱이 여럿일 때 화면마다 앱을 가르기 위해 쓴다. null이면 맵 조각의 앱을 따른다.
+data class GuidanceMap(val screenId: String, val screenAnchors: List<String>, val tree: TreeSignature = TreeSignature(), val packageName: String? = null)
 data class Candidate(val start: Int, val end: Int, val type: String)   // type: PII_TYPES 중 하나
 
 // 채널 응답에 실리는 결과 (계약 v1: target.match, pii[])

@@ -61,6 +61,15 @@ class ChannelCodecTreeTest {
         assertNull(ChannelCodec.decode(req(extra = mapOf("guidance" to mapOf("packageName" to 1, "screens" to emptyList<Any>())))))
     }
 
+    // ---------- 12/04: 화면마다 앱 ----------
+    @Test fun c09_화면의_앱_이름을_읽는다_없거나_빈_값은_null() {
+        assertNull(ChannelCodec.decode(req())!!.screens.single().packageName)
+        assertNull(ChannelCodec.decode(req(screen = mapOf("packageName" to "")))!!.screens.single().packageName)
+        assertEquals("com.nhn.android.nmap",
+            ChannelCodec.decode(req(screen = mapOf("packageName" to "com.nhn.android.nmap")))!!.screens.single().packageName)
+        assertNull(ChannelCodec.decode(req(screen = mapOf("packageName" to 3))))
+    }
+
     private fun result(hint: String?) = AnalyzeResult("r1", 10, 20, null, emptyList(), null, emptyList(), true, false, 1, 2, hint)
 
     @Test fun c08_숨은_구역_안내는_있을_때만_응답에_넣는다() {

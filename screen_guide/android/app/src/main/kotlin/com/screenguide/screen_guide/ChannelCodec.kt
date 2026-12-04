@@ -15,6 +15,7 @@ import com.screenguide.screen_guide.logic.UiElement
 //   요청.target.viewId / target.desc      트리에서 찾을 버튼 ID / 아이콘 설명
 //   요청.guidance.screens[].tree          {titles, activities, viewIds} 트리 서명
 //   요청.guidance.packageName             (기존 칸) 트리 경로에서 찍은 앱과 다르면 맵 화면을 후보로 쓰지 않는다
+//   요청.guidance.screens[].packageName   (12/04 추가) 그 화면이 속한 앱. 맵에 앱이 여럿이면 조각 칸이 비므로 화면마다 이것으로 가른다
 //   응답.hint                             숨은 구역 안내 한 문장 (없으면 키 자체를 뺀다)
 
 data class AnalyzeRequest(
@@ -67,7 +68,12 @@ object ChannelCodec {
                 )
                 else -> return null
             }
-            GuidanceMap(id, anchors, tree)
+            val pkg = when (val p = sm["packageName"]) {
+                null -> null
+                is String -> p.takeIf { it.isNotBlank() }
+                else -> return null
+            }
+            GuidanceMap(id, anchors, tree, pkg)
         }
         var selector: String? = null
         var viewId: String? = null

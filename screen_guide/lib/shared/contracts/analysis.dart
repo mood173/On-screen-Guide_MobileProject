@@ -76,16 +76,22 @@ class ScreenAnchors {
     required this.screenId,
     required this.anchors,
     this.tree,
+    this.packageName = '',
   });
 
   final String screenId;
   final List<String> anchors;
   final ScreenSignature? tree;
 
+  /// 이 화면이 속한 앱 (12/04 추가, 선택). 맵에 앱이 여럿이면 [GuidanceFragment.packageName]이 비므로
+  /// 분석기가 ■로 찍은 앱과 화면마다 비교해 다른 앱의 화면을 뺀다. 빈 문자열이면 보내지 않는다.
+  final String packageName;
+
   factory ScreenAnchors.fromJson(Map<String, dynamic> j) => ScreenAnchors(
     screenId: j['screenId'] as String,
     anchors: (j['anchors'] as List).cast<String>(),
     tree: j['tree'] == null ? null : ScreenSignature.fromJson(_map(j['tree'])),
+    packageName: (j['packageName'] as String?) ?? '',
   );
 
   /// 서명이 없거나 비었으면 키를 빼고 보낸다 (기존 v1 요청과 같은 모양).
@@ -93,6 +99,7 @@ class ScreenAnchors {
     'screenId': screenId,
     'anchors': anchors,
     if (tree != null && !tree!.isEmpty) 'tree': tree!.toJson(),
+    if (packageName.isNotEmpty) 'packageName': packageName,
   };
 }
 
