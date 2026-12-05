@@ -163,11 +163,16 @@ fun pickScreenByAnchors(elements: List<UiElement>, maps: List<GuidanceMap>): Scr
     identifyScreen(elements, maps)?.let { ScreenPick(it, ScreenBasis.ANCHOR) } ?: ScreenPick(null, ScreenBasis.NONE)
 
 /**
- * 맵 조각의 앱과 ■로 찍은 앱이 다르면 그 맵의 화면은 후보가 아니다 (처음 보는 앱 → 모름).
- * 맵 조각에 앱이 없으면(빈 문자열 → null) 가리지 않는다.
+ * ■로 찍은 앱과 다른 앱의 화면은 후보가 아니다 (처음 보는 앱 → 모름).
+ * 화면마다 앱을 본다: 화면에 적힌 앱(GuidanceMap.packageName)이 있으면 그것, 없으면 맵 조각의 앱([packageName]).
+ * 둘 다 없으면(앱을 모름) 그 화면은 가리지 않는다.
+ * 12/04: 맵에 앱이 둘(설정·네이버지도)이 되면서 맵 조각의 앱 칸이 비어 거르기가 꺼졌던 것을 화면 단위로 고침.
  */
 fun screensForApp(capture: TreeCapture, packageName: String?, maps: List<GuidanceMap>): List<GuidanceMap> =
-    if (packageName == null || packageName == capture.packageName) maps else emptyList()
+    maps.filter { m ->
+        val app = m.packageName ?: packageName
+        app == null || app == capture.packageName
+    }
 
 /**
  * 누를 자리. 글자 노드는 보통 눌리는 줄(부모) 안에 들어 있으니, 그 노드를 품는 눌리는 노드 중 가장 작은 것의 상자를 쓴다.

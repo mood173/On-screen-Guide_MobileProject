@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:screen_guide/features/guidance_map/data/asset_guidance_repository.dart';
 import 'package:screen_guide/features/guidance_map/data/demo_guidance.dart';
 import 'package:screen_guide/features/guidance_map/data/feature_map.dart';
+import 'package:screen_guide/shared/contracts/analysis.dart';
 
 // 기능 맵 파일(schema v1) 읽기·거부 규칙과 AssetGuidanceRepository.
 
@@ -172,6 +173,25 @@ void main() {
         'app.menu',
         'other.main',
       ]);
+      // 12/04: 앱이 여럿이면 화면마다 자기 앱 이름을 들고 간다 (분석기가 화면 단위로 앱을 가른다)
+      expect(f.screens.map((s) => s.packageName), [
+        'com.example',
+        'com.example',
+        'com.other',
+      ]);
+      expect(f.toJson()['screens'][2]['packageName'], 'com.other');
+    });
+
+    test('앱이 하나면 화면에 앱 이름을 넣지 않는다 (기존 요청 모양 그대로)', () {
+      final f = FeatureMap.parse(jsonEncode(_valid())).toFragment();
+      expect(f.screens.every((s) => s.packageName.isEmpty), isTrue);
+      expect(f.toJson()['screens'][0].containsKey('packageName'), isFalse);
+    });
+
+    test('화면의 앱 이름이 비면 JSON에 넣지 않는다 (기존 요청 모양 그대로)', () {
+      const s = ScreenAnchors(screenId: 'a.b', anchors: ['가', '나']);
+      expect(s.toJson().containsKey('packageName'), isFalse);
+      expect(ScreenAnchors.fromJson(s.toJson()).packageName, '');
     });
 
     test('JSON이 아니면 거부', () {

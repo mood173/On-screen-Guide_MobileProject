@@ -80,8 +80,16 @@ class FeatureMap {
   GuidanceFragment toFragment() => GuidanceFragment(
     packageName: apps.length == 1 ? apps.single.packageName : '',
     screens: [
-      for (final s in screens)
-        ScreenAnchors(screenId: s.screenId, anchors: s.anchors, tree: s.tree),
+      // 앱이 여럿이면 위 칸이 비므로 화면마다 앱 이름을 같이 보낸다 (12/04). 분석기가 화면 단위로 앱을 가른다.
+      // 앱이 하나면 지금까지와 같은 모양(화면에 앱 이름 없음)으로 보낸다.
+      for (final a in apps)
+        for (final s in a.screens)
+          ScreenAnchors(
+            screenId: s.screenId,
+            anchors: s.anchors,
+            tree: s.tree,
+            packageName: apps.length > 1 ? a.packageName : '',
+          ),
     ],
   );
 

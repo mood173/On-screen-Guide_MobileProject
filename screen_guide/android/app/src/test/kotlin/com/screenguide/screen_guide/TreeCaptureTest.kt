@@ -125,6 +125,33 @@ class TreeCaptureTest {
         assertEquals(maps, screensForApp(load("launcher_home"), null, maps))   // 맵에 앱이 없으면 가리지 않음
     }
 
+    // ---------- 12/04: 맵에 앱이 둘일 때 화면 단위로 가른다 (맵 조각의 앱 칸은 빈 값 → null) ----------
+    private val nmapHome = GuidanceMap("nmap.home", listOf("네이버지도 검색", "전국 트렌드", "저장 많은", "리뷰 급증", "길찾기 많은"),
+        packageName = "com.nhn.android.nmap")
+    private val twoApps = maps.map { it.copy(packageName = "com.android.settings") } + nmapHome
+
+    @Test fun b04_앱이_둘인_맵에서_설정을_찍으면_설정_화면만() {
+        val c = load("settings_battery")
+        val left = screensForApp(c, null, twoApps)
+        assertEquals(maps.map { it.screenId }, left.map { it.screenId })
+        assertEquals("settings.battery", pickScreenWithTree(c, treeElements(c.nodes), left).screen?.screenId)
+    }
+
+    @Test fun b05_앱이_둘인_맵에서_다른_앱을_찍으면_후보가_없다() {
+        val c = load("launcher_home")
+        assertEquals(0, screensForApp(c, null, twoApps).size)
+        assertNull(pickScreenWithTree(c, treeElements(c.nodes), screensForApp(c, null, twoApps)).screen)
+    }
+
+    @Test fun b06_화면에_앱이_없으면_맵_조각의_앱을_따른다() {
+        val c = load("settings_home")
+        assertEquals(maps, screensForApp(c, "com.android.settings", maps))               // 예전 요청 그대로
+        assertEquals(0, screensForApp(c, "com.nhn.android.nmap", maps).size)
+        // 화면에 적힌 앱이 맵 조각의 앱보다 먼저다: 조각이 찍은 앱과 같아도 화면의 앱이 다르면 뺀다
+        val launcher = load("launcher_home")
+        assertEquals(0, screensForApp(launcher, launcher.packageName, listOf(nmapHome)).size)
+    }
+
     // ---------- 12/02: 숨은 구역 안내 (실제 캡처) ----------
     @Test fun h01_홈에서_위로_스크롤된_알림은_위쪽에_있다고_알린다() {
         val nodes = load("settings_home").nodes
